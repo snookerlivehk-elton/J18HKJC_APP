@@ -21,8 +21,16 @@ else:
 
 SOCIAL_COPY_FILE = "social_copy.json"
 
-# 精選評述字數上限（繁體字元）
-COMMENT_MAX_CHARS = 60
+# 精選評述字數上限（繁體字元）；略放寬以便寫出有差異嘅專業短評
+def _comment_max_chars() -> int:
+    try:
+        n = int(os.getenv("AD_COMMENT_MAX_CHARS", "100") or 100)
+    except (TypeError, ValueError):
+        n = 100
+    return max(48, min(int(n), 160))
+
+
+COMMENT_MAX_CHARS = _comment_max_chars()
 
 # 精選馬只准綜合（fused）頭 N 名，減少「tip 第3但文案當焦點」落差
 def featured_fused_top_n() -> int:
@@ -33,17 +41,34 @@ def featured_fused_top_n() -> int:
     return max(1, min(int(n), 4))
 
 
-# 三場精選必須用唔同觀察角度（P2-7）
+# 三場精選必須用唔同觀察角度（P2-7）；收尾要互異，禁止三場同一句式
 OBSERVATION_ANGLES: List[Tuple[str, str, str]] = [
-    ("pace", "步速", "賽前可對照出閘步速會否延續"),
-    ("position", "走位", "賽前可對照走位路線會否重現"),
-    ("recovery", "恢復", "賽前可對照恢復節奏會否改善"),
-    ("distance", "路程", "賽前可對照路程適性會否發揮"),
+    ("pace", "步速", "焦點在出閘節奏會否再主導前段"),
+    ("position", "走位", "關鍵係閘位同埋直路取位能否重複"),
+    ("recovery", "恢復", "要睇末段續力有冇再透出來"),
+    ("distance", "路程", "留意今仗距離切換後適性會否到位"),
 ]
 _ANGLE_BY_LABEL = {label: (key, label, tail) for key, label, tail in OBSERVATION_ANGLES}
 _ANGLE_TAIL_RE = re.compile(
-    r"(，)?(賽前可對照[^。]{0,24}|值得留意其是否能夠挑戰領放馬|值得留意其走勢是否會有改變。?)$"
+    r"(，)?("
+    r"賽前可對照[^。]{0,28}"
+    r"|焦點在出閘節奏會否再主導前段"
+    r"|關鍵係閘位同埋直路取位能否重複"
+    r"|要睇末段續力有冇再透出來"
+    r"|留意今仗距離切換後適性會否到位"
+    r"|值得留意其是否能夠挑戰領放馬"
+    r"|值得留意其走勢是否會有改變。?"
+    r")$"
 )
+# 三場開首若撞同一模板（上仗…今仗…），用角度專屬開場改寫
+_ANGLE_OPENERS: Dict[str, Tuple[str, ...]] = {
+    "步速": ("近績步速上：", "出閘節奏方面："),
+    "走位": ("走位痕跡上：", "閘位與路線上："),
+    "恢復": ("末段續力上：", "收鞭後恢復上："),
+    "路程": ("路程適性上：", "距離切換上："),
+}
+_TEMPLATE_OPEN_RE = re.compile(r"^(上仗|近績[：:]|近績顯示)")
+_SHANG_JIN_RE = re.compile(r"^上仗(?P<body>.+?)(?:。|；)?\s*今仗(?P<now>.+)$")
 
 # UI / API 用的語氣預設鍵值（預設高互動型；選項順序以預設為先）
 TONE_HIGH_INTERACTION = "high_interaction"
@@ -69,6 +94,7 @@ TONE_PRESETS: Dict[str, Dict[str, str]] = {
 - 口吻冷靜、乾淨，像香港賽事數據研究短評，唔好煽情。
 - 標題可用疑問或焦點句，但保持克制。
 - comment 以走勢／近績／模型觀察為主，少用感嘆號同口語助詞。
+- 三場 comment 開場、句式、收尾必須互異；唔好三場都「上仗…今仗…」。
 - 禁止投注誘導：唔好寫心水、貼士、跟注、回報、必中。""",
     },
     TONE_PASSIONATE: {
@@ -128,9 +154,14 @@ DEFAULT_SOCIAL_SYSTEM_PROMPT = (
     "   只可寫成研究觀察／統計傾向，不可寫成投注指令。\n"
     "2b) 這是「賽前」研究貼文：近績跑法（出閘／直路／領放／走位）必須標明係「近績／上仗／過往」，\n"
     "   禁止用「本場」指今晚未跑場次；禁止整段寫到似賽事進行中或已經完賽。\n"
-    "   建議句式：「近績：…，賽前可對照其步速／走位會否延續。」\n"
     "2c) 三場 featured 必須用唔同觀察角度：步速／走位／恢復／路程；每場 JSON 加 "
     '"angle"（四選一），收尾句要對應該角度，禁止三場抄同一收尾。\n'
+    "2d) 【反雷同／反抄寫感】三場 comment 禁止同一骨架：\n"
+    "   - 禁止三場都用「上仗…。今仗…」兩段式；最多一場可以用呢個句式。\n"
+    "   - 三場開首詞必須互異（例如：近績步速上／走位痕跡上／末段續力上／路程適性上）。\n"
+    "   - 每場只抽 form_text 入面最關鍵嘅 1–2 個事實，配合該場 angle 寫成有判斷嘅短評，\n"
+    "     唔好逐句改寫官方賽績指引全文。\n"
+    "   - 避免三場共用「中等步速」「形勢不差」「有助取位」等空泛收束。\n"
     "3) 標題要吸引，但不可偏離事實原意，不可誇大成「穩膽」「必中」，亦不可出現貼士／心水口吻。\n"
     f"4) 每匹馬的 comment 必須是繁體中文，{COMMENT_MAX_CHARS} 字內。\n"
     "5) 優先挑選：綜合頭位、同時獲模型與 AI 支持（sources 含 model+ai）、或近績有明確痕跡／走勢重點的場次。\n"
@@ -336,11 +367,52 @@ def _apply_angle_ending(comment: str, angle_label: str) -> str:
     tail = meta[2]
     s = _ANGLE_TAIL_RE.sub("", s).rstrip("，,；;。.!！ ")
     # 預留尾句空間
-    budget = max(8, COMMENT_MAX_CHARS - len(tail) - 1)
+    limit = _comment_max_chars()
+    budget = max(8, limit - len(tail) - 1)
     if len(s) > budget:
         s = s[:budget].rstrip("，,；;。.!！ ")
     out = f"{s}，{tail}" if s else tail
-    return out[:COMMENT_MAX_CHARS]
+    return out[:limit]
+
+
+def _rewrite_shang_jin_template(comment: str, angle_label: str, opener_idx: int = 0) -> str:
+    """把「上仗…今仗…」罐頭兩段式，改成角度開場＋濃縮事實。"""
+    s = str(comment or "").strip()
+    m = _SHANG_JIN_RE.match(s)
+    openers = _ANGLE_OPENERS.get(angle_label) or _ANGLE_OPENERS["步速"]
+    opener = openers[opener_idx % len(openers)]
+    if not m:
+        # 仍係「上仗／近績」開頭但唔係完整兩段式 → 換開場詞
+        if _TEMPLATE_OPEN_RE.match(s):
+            body = _TEMPLATE_OPEN_RE.sub("", s, count=1).lstrip("：: ")
+            return f"{opener}{body}"
+        return s
+    past = str(m.group("body") or "").strip(" ，,；;")
+    now = str(m.group("now") or "").strip(" ，,；;")
+    # 濃縮：過去事實一句 + 今仗焦點一句，避免全文複述
+    if past and now:
+        return f"{opener}{past}；今仗{now}"
+    if past:
+        return f"{opener}{past}"
+    return f"{opener}{now}" if now else s
+
+
+def _break_template_sameness(rows: List[Dict[str, Any]]) -> None:
+    """若 ≥2 場都用同一開場模板，就地改寫開場，減低抄寫感。"""
+    if len(rows) < 2:
+        return
+    template_hits = 0
+    for row in rows:
+        c = str(row.get("comment") or "")
+        if _SHANG_JIN_RE.match(c) or _TEMPLATE_OPEN_RE.match(c):
+            template_hits += 1
+    if template_hits < 2:
+        return
+    for i, row in enumerate(rows):
+        angle = str(row.get("angle") or "步速")
+        raw = str(row.get("comment") or "")
+        rewritten = _rewrite_shang_jin_template(raw, angle, opener_idx=i)
+        row["comment"] = _apply_angle_ending(rewritten, angle)
 
 
 def _assign_distinct_angles(rows: List[Dict[str, Any]]) -> None:
@@ -361,6 +433,7 @@ def _assign_distinct_angles(rows: List[Dict[str, Any]]) -> None:
         used.add(preferred)
         row["angle"] = preferred
         row["comment"] = _apply_angle_ending(str(row.get("comment") or ""), preferred)
+    _break_template_sameness(rows)
 
 
 def _primary_picks_for_race(race: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], str]:
