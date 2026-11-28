@@ -21,6 +21,12 @@ else:
 
 SOCIAL_COPY_FILE = "social_copy.json"
 
+# 文案生成器版本：改 prompt／去雷同邏輯時要遞增。
+# meeting_tick 發現 archive 嘅 gen_version 唔同就會自動 force 重產，唔使人手撳掣。
+SOCIAL_COPY_GEN_VERSION = (
+    os.getenv("AD_SOCIAL_GEN_VERSION") or "2026-11-29.diversity.2"
+).strip() or "2026-11-29.diversity.2"
+
 # 精選評述字數上限（繁體字元）；略放寬以便寫出有差異嘅專業短評
 def _comment_max_chars() -> int:
     try:
@@ -1130,6 +1136,7 @@ class AdSocialCopywriter:
             "custom_prompt": str(custom_prompt or "").strip(),
             "source": source,
             "featured_fused_top_n": featured_fused_top_n(),
+            "gen_version": SOCIAL_COPY_GEN_VERSION,
             "raw": raw,
         }
         result["post_text"] = format_social_post_text(result, copy_data=copy_data)

@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ad_llm_copy import (
     DEFAULT_TONE,
+    SOCIAL_COPY_GEN_VERSION,
     AdSocialCopywriter,
     normalize_tone,
     save_social_copy,
@@ -30,6 +31,44 @@ DEFAULT_AD_TONE = (os.getenv("AD_SOCIAL_TONE") or DEFAULT_TONE).strip() or DEFAU
 
 def _utcnow_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _env_force_social_copy() -> bool:
+    return (os.getenv("MEETING_TICK_FORCE_SOCIAL_COPY") or "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+    )
+
+
+def _social_gen_version(data: Dict[str, Any]) -> str:
+    if not isinstance(data, dict):
+        return ""
+    v = str(data.get("gen_version") or "").strip()
+    if v:
+        return v
+    meeting = data.get("meeting") if isinstance(data.get("meeting"), dict) else {}
+    return str(meeting.get("gen_version") or "").strip()
+
+
+def social_copy_needs_regen(
+    output_root: Path,
+    racing_date: str,
+    course: str,
+    batch_id: str,
+) -> bool:
+    """True = 應重產：未有／batch 唔同／gen_version 落後。"""
+    if _env_force_social_copy():
+        return True
+    if not batch_id:
+        return True
+    data = load_archive_latest(output_root, racing_date, course, "social")
+    if _meeting_batch_id(data) != str(batch_id):
+        return True
+    archived_ver = _social_gen_version(data)
+    if archived_ver != SOCIAL_COPY_GEN_VERSION:
+        return True
+    return False
 
 
 def archive_meeting_dir(
@@ -198,8 +237,10 @@ def run_auto_social_copy(
     d, c = str(racing_date)[:10], str(course or "").upper()
     bid = batch_id or resolve_meeting_batch_id(d, c) or ""
     tone_key = normalize_tone(tone or DEFAULT_AD_TONE)
+    force = bool(force) or _env_force_social_copy()
 
-    if not force and bid and job_done_for_batch(out_root, d, c, "social", bid):
+    # 已有同 batch 文案且 gen_version 一致 → skip；版本升級／FORCE env → 自動重產
+    if not force and bid and not social_copy_needs_regen(out_root, d, c, bid):
         pkg = _republish_ad_package_with_ai(out_root, notify=True)
         return {
             "ok": True,
@@ -208,6 +249,7 @@ def run_auto_social_copy(
             "batch_id": bid,
             "racing_date": d,
             "course": c,
+            "gen_version": SOCIAL_COPY_GEN_VERSION,
             "ad_package": pkg,
         }
 
@@ -270,12 +312,14 @@ def run_auto_social_copy(
         }
 
     use_bid = bid or copy_bid
+    social["gen_version"] = SOCIAL_COPY_GEN_VERSION
     social["meeting"] = {
         "batch_id": use_bid,
         "racing_date": d,
         "course": c,
         "generated_at": _utcnow_iso(),
         "kind": "pre_race_social",
+        "gen_version": SOCIAL_COPY_GEN_VERSION,
     }
     social_path = save_social_copy(out_root, social)
     archived = write_archive_version(out_root, d, c, "social", social)
@@ -288,6 +332,7 @@ def run_auto_social_copy(
         "tone": tone_key,
         "source": social.get("source"),
         "n_featured": len(list(social.get("featured") or [])),
+        "gen_version": SOCIAL_COPY_GEN_VERSION,
         "social_copy": str(social_path),
         "archive": archived,
         "ad_package": pkg,
@@ -1402,3 +1447,34 @@ def run_post_race_ad_cascade(
         a.get("ok", True) for a in out["actions"]
     ) if out["actions"] else True
     return out
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    """CLI：強制重產賽前精選文案（給 Agent／運維直接跑，唔使撳 Streamlit）。"""
+    import argparse
+    import sys
+
+    p = argparse.ArgumentParser(description="Force regenerate pre-race social copy")
+    p.add_argument("--date", required=True, help="YYYY-MM-DD")
+    p.add_argument("--course", required=True, help="ST|HV")
+    p.add_argument("--batch-id", default="", help="optional snapshot batch_id")
+    p.add_argument("--tone", default="", help="tone preset key")
+    p.add_argument("--force", action="store_true", default=True, help="force regen (default on)")
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--output-dir", default="", help="override ad_output dir")
+    args = p.parse_args(list(argv) if argv is not None else None)
+    out = run_auto_social_copy(
+        racing_date=args.date,
+        course=args.course,
+        batch_id=args.batch_id or None,
+        output_root=Path(args.output_dir) if args.output_dir else None,
+        tone=args.tone or None,
+        force=bool(args.force),
+        dry_run=bool(args.dry_run),
+    )
+    print(json.dumps(out, ensure_ascii=False, indent=2, default=str))
+    return 0 if out.get("ok") else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
