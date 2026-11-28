@@ -597,7 +597,7 @@ def _humanize_comment(
     max_chars 只用於生成時收斂長度。貼文排版傳 None，避免半句截斷。
     """
     body = str(text or "").strip().replace("\n", " ")
-    body = re.sub(r"能量\s*[：:]\s*[\d.]+%?", "", body)
+    body = re.sub(r"能量\s*[：:]?\s*[\d.]+(?:\s*同\s*[\d.]+)?%?", "", body)
     body = re.sub(r"\b\d+W\d+P\d+S\b", "", body, flags=re.I)
     body = re.sub(r"\b\d+W\d+W\b", "", body, flags=re.I)
     body = re.sub(r"share[_\s-]?pct\s*[：:=]?\s*[\d.]+", "", body, flags=re.I)
