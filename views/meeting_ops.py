@@ -369,10 +369,11 @@ for stage, label in STAGES:
         elif stage == "FORM_AI":
             st.caption(
                 "上方 readiness＝`upcoming_form_ai` 結果；下方＝`background_jobs`。"
-                "「後台啟動」入隊後由 meeting_tick inline 跑完（多輪 only_missing，"
-                f"預設最多 {os.getenv('FORM_AI_INLINE_MAX_HORSES', '200')} 匹／"
-                f"{os.getenv('FORM_AI_INLINE_MAX_SEC', '3600')}s，唔應再停喺 40／80）。"
-                "卡住 running 唔升數 →「強制結束殭屍任務」後再後台啟動。"
+                "**日常唔使撳**：Meeting Tick（約每 30 分鐘）會自動只補缺跑 Form AI。"
+                "呢度「後台啟動」只係緊急手動。"
+                f"單次上限約 {os.getenv('FORM_AI_INLINE_MAX_HORSES', '200')} 匹／"
+                f"{os.getenv('FORM_AI_INLINE_MAX_SEC', '3600')}s。"
+                "卡住 running 唔升數 →「強制結束殭屍任務」。"
             )
             only_miss = st.checkbox(
                 "只補尚未有結果的馬（取消＝整日重跑）",
