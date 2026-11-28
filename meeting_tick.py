@@ -116,6 +116,14 @@ AUTO_SOCIAL_COPY = (
     "true",
     "yes",
 )
+# 強制重產賽前精選文案（忽略 archive 冪等）；亦會喺 SOCIAL_COPY_GEN_VERSION 變更時自動重產
+FORCE_SOCIAL_COPY = (
+    os.getenv("MEETING_TICK_FORCE_SOCIAL_COPY", "false") or "false"
+).lower() in (
+    "1",
+    "true",
+    "yes",
+)
 AUTO_PROMO_HITS = (
     os.getenv("MEETING_TICK_AUTO_PROMO_HITS", "true") or "true"
 ).lower() in (
@@ -1289,7 +1297,7 @@ class MeetingTickRunner:
                         racing_date=d,
                         course=c,
                         batch_id=batch_id,
-                        force=self.guards.force,
+                        force=bool(self.guards.force or FORCE_SOCIAL_COPY),
                     )
                     action_rec["ok"] = bool(result.get("ok"))
                     action_rec["result"] = {

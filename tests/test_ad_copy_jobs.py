@@ -190,6 +190,64 @@ def test_run_auto_social_copy_generates(tmp_path: Path):
     assert r2.get("skipped") is True
 
 
+def test_run_auto_social_copy_regens_on_gen_version_bump(tmp_path: Path):
+    """舊 gen_version 文案應自動重產，唔使人手撳掣。"""
+    from ad_copy_jobs import SOCIAL_COPY_GEN_VERSION, write_archive_version
+
+    copy = {
+        "meeting": {"batch_id": "b-ver", "racing_date": "2026-09-09", "course": "HV"},
+        "races": [
+            {
+                "race_id": "R1",
+                "race_no": 1,
+                "fused_picks": [{"horse_no": 1, "horse_name": "甲"}],
+            }
+        ],
+    }
+    (tmp_path / "copy.json").write_text(
+        json.dumps(copy, ensure_ascii=False), encoding="utf-8"
+    )
+    stale = {
+        "title": "舊文案",
+        "featured": [{"race_no": 1, "horse_no": 1, "comment": "上仗…今仗…"}],
+        "gen_version": "old.stale.1",
+        "meeting": {
+            "batch_id": "b-ver",
+            "racing_date": "2026-09-09",
+            "course": "HV",
+            "kind": "pre_race_social",
+            "gen_version": "old.stale.1",
+        },
+    }
+    write_archive_version(tmp_path, "2026-09-09", "HV", "social", stale)
+
+    mock_writer = MagicMock()
+    mock_writer.is_ready.return_value = True
+    mock_writer.generate_social_copy.return_value = {
+        "title": "新文案",
+        "subtitle": "",
+        "featured": [
+            {"race_no": 1, "race_id": "R1", "horse_no": 1, "horse_name": "甲", "comment": "新評"}
+        ],
+        "hashtags": ["#J18"],
+        "post_text": "x",
+        "source": "llm",
+        "gen_version": SOCIAL_COPY_GEN_VERSION,
+    }
+    with patch("ad_copy_jobs.AdSocialCopywriter", return_value=mock_writer):
+        r = run_auto_social_copy(
+            racing_date="2026-09-09",
+            course="HV",
+            batch_id="b-ver",
+            output_root=tmp_path,
+            force=False,
+        )
+    assert r["ok"] is True
+    assert not r.get("skipped")
+    assert mock_writer.generate_social_copy.called
+    assert r.get("gen_version") == SOCIAL_COPY_GEN_VERSION
+
+
 def test_promo_hits_to_dict_and_post_race_skip_zero():
     race_df = pd.DataFrame(
         [
