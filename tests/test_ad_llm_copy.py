@@ -162,10 +162,10 @@ def test_break_template_sameness_rewrites_shang_jin_opens():
     # 唔應仲係三場都以「上仗」開首
     assert sum(1 for c in comments if c.startswith("上仗")) <= 1
     # 開場詞應分散
-    assert any(c.startswith("近績步速上") or c.startswith("出閘節奏方面") for c in comments)
+    assert any(c.startswith("步速先講") or c.startswith("出閘呢下") for c in comments)
     assert any("走位" in c[:8] or "閘位" in c[:10] for c in comments)
     assert all(len(c) <= COMMENT_MAX_CHARS for c in comments)
-    assert "反雷同" in DEFAULT_SOCIAL_SYSTEM_PROMPT or "上仗…。今仗…" in DEFAULT_SOCIAL_SYSTEM_PROMPT
+    assert "名嘴" in DEFAULT_SOCIAL_SYSTEM_PROMPT or "上仗…。今仗…" in DEFAULT_SOCIAL_SYSTEM_PROMPT
 
 
 def test_parse_llm_json_from_fence():
@@ -207,7 +207,7 @@ def test_build_llm_payload_uses_fused_primary_pool():
 
 def test_normalize_result_appends_footer_and_post_text():
     writer = DummyWriter()
-    long_comment = "這是一段用來測試評述字數上限的近績改寫，" + ("走勢持續推進。" * 12)
+    long_comment = "這是一段用來測試評述字數上限的近績改寫，" + ("走勢持續推進。" * 20)
     data = writer._normalize_result(
         {
             "title": "今晚邊場最有睇頭？",
@@ -396,10 +396,12 @@ def test_normalize_frames_live_sounding_comments():
     assert all(
         c.startswith("近績")
         or c.startswith("出閘")
+        or c.startswith("步速")
         or c.startswith("走位")
         or c.startswith("閘位")
         or c.startswith("末段")
         or c.startswith("收鞭")
+        or c.startswith("恢復")
         or c.startswith("路程")
         or c.startswith("距離")
         for c in comments
@@ -470,6 +472,7 @@ def test_format_social_post_keeps_full_comment():
         "近績19/10同程1800米在極快步速下早段搶口，最後二百五十米仍能追前甚多得亞軍；"
         "今仗若步速偏快，但末段恢復力有近績支持，唔怕早段稍急。"
         "另外同程數據顯示其直路續力穩定，賽前可再對照前段節奏與閘位取位會否重現。"
+        "再加上一層：若前段節奏重演，模型觀察會更聚焦末段透力會否再出現。"
     )
     assert len(comment) > COMMENT_MAX_CHARS
     text = format_social_post_text(
