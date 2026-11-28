@@ -6,6 +6,7 @@ from ad_llm_copy import (
     COMMENT_MAX_CHARS,
     DEFAULT_SOCIAL_SYSTEM_PROMPT,
     DEFAULT_TONE,
+    FEATURED_COMMENT_CANON,
     TONE_HIGH_INTERACTION,
     TONE_PROFESSIONAL,
     AdSocialCopywriter,
@@ -173,7 +174,11 @@ def test_break_template_sameness_rewrites_shang_jin_opens():
     assert all(not c.startswith(("步速先講", "走位先睇", "末段先論", "路程呢點")) for c in comments)
     assert sum(1 for c in comments if "出閘一亂" in c or "閘位同直路，先至講得成" in c) == 0
     assert all(len(c) <= COMMENT_MAX_CHARS for c in comments)
-    assert "唔似模板" in DEFAULT_SOCIAL_SYSTEM_PROMPT or "反模板" in DEFAULT_SOCIAL_SYSTEM_PROMPT
+    assert "短打" in FEATURED_COMMENT_CANON
+    assert "前後對比" in FEATURED_COMMENT_CANON
+    assert "先判斷後補事" in FEATURED_COMMENT_CANON
+    assert "短打" in DEFAULT_SOCIAL_SYSTEM_PROMPT
+    assert FEATURED_COMMENT_CANON in DEFAULT_SOCIAL_SYSTEM_PROMPT or "Canon" in DEFAULT_SOCIAL_SYSTEM_PROMPT
 
 
 def test_parse_llm_json_from_fence():
