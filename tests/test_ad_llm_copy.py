@@ -4,6 +4,7 @@ from pathlib import Path
 
 from ad_llm_copy import (
     COMMENT_MAX_CHARS,
+    DEFAULT_SOCIAL_SYSTEM_PROMPT,
     DEFAULT_TONE,
     TONE_HIGH_INTERACTION,
     TONE_PROFESSIONAL,
@@ -128,6 +129,45 @@ def test_frame_prerace_comment_marks_past_form():
     assert _frame_as_prerace_form_comment(already) == already
 
 
+def test_break_template_sameness_rewrites_shang_jin_opens():
+    """三場都「上仗…今仗…」時，開場必須拆散，唔好抄同一骨架。"""
+    from ad_llm_copy import _assign_distinct_angles
+
+    rows = [
+        {
+            "angle": "步速",
+            "comment": (
+                "上仗中等步速起步未幾被逼收慢，居中間之後透出輕勝。"
+                "今仗十一檔起步需早段留守二疊，形勢不差。"
+            ),
+        },
+        {
+            "angle": "走位",
+            "comment": (
+                "上仗在中等步速下早段居後列，末段保持佳勢追入亞軍。"
+                "今仗三檔起步有助取位，可留守後列再衝刺。"
+            ),
+        },
+        {
+            "angle": "恢復",
+            "comment": (
+                "上仗起步觸碰後仍能重奪領先，直路彎加速制勝。"
+                "今仗二檔起步可望沿欄領放，需留意前段消耗。"
+            ),
+        },
+    ]
+    _assign_distinct_angles(rows)
+    comments = [r["comment"] for r in rows]
+    assert len(set(r["angle"] for r in rows)) == 3
+    # 唔應仲係三場都以「上仗」開首
+    assert sum(1 for c in comments if c.startswith("上仗")) <= 1
+    # 開場詞應分散
+    assert any(c.startswith("近績步速上") or c.startswith("出閘節奏方面") for c in comments)
+    assert any("走位" in c[:8] or "閘位" in c[:10] for c in comments)
+    assert all(len(c) <= COMMENT_MAX_CHARS for c in comments)
+    assert "反雷同" in DEFAULT_SOCIAL_SYSTEM_PROMPT or "上仗…。今仗…" in DEFAULT_SOCIAL_SYSTEM_PROMPT
+
+
 def test_parse_llm_json_from_fence():
     raw = """這是前言\n```json\n{\"title\": \"今晚有睇頭\", \"featured\": []}\n```\n後記"""
     data = parse_llm_json(raw)
@@ -167,7 +207,7 @@ def test_build_llm_payload_uses_fused_primary_pool():
 
 def test_normalize_result_appends_footer_and_post_text():
     writer = DummyWriter()
-    long_comment = "這是一段用來測試評述字數上限的近績改寫，" + ("走勢持續推進。" * 6)
+    long_comment = "這是一段用來測試評述字數上限的近績改寫，" + ("走勢持續推進。" * 12)
     data = writer._normalize_result(
         {
             "title": "今晚邊場最有睇頭？",
@@ -352,7 +392,18 @@ def test_normalize_frames_live_sounding_comments():
         },
     )
     comments = [r["comment"] for r in data["featured"]]
-    assert all(c.startswith("近績") for c in comments)
+    # 近績時間線：要有近績／角度開場，唔好用「本場」起筆
+    assert all(
+        c.startswith("近績")
+        or c.startswith("出閘")
+        or c.startswith("走位")
+        or c.startswith("閘位")
+        or c.startswith("末段")
+        or c.startswith("收鞭")
+        or c.startswith("路程")
+        or c.startswith("距離")
+        for c in comments
+    )
     assert all("本場" not in c[:6] for c in comments)
     assert "值得留意其是否能夠挑戰領放馬" not in "".join(comments)
     # 兩場原本同一罐頭收尾，normalize 後唔應完全相同
@@ -418,6 +469,7 @@ def test_format_social_post_keeps_full_comment():
     comment = (
         "近績19/10同程1800米在極快步速下早段搶口，最後二百五十米仍能追前甚多得亞軍；"
         "今仗若步速偏快，但末段恢復力有近績支持，唔怕早段稍急。"
+        "另外同程數據顯示其直路續力穩定，賽前可再對照前段節奏與閘位取位會否重現。"
     )
     assert len(comment) > COMMENT_MAX_CHARS
     text = format_social_post_text(

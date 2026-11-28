@@ -196,7 +196,7 @@ def _render_social_copy(
         "寫成香港人日常 FB／IG「數據研究」貼文口吻；"
         "標題帶提問或叫人留言討論模型觀察；"
         f"優先挑選{PRIMARY_TRACK_LABEL}分析名單內、模型與 AI 都有支持的場次；"
-        f"每匹馬評述不超過{COMMENT_MAX_CHARS}字；"
+        f"每匹馬評述不超過{COMMENT_MAX_CHARS}字（三場須用唔同角度／開場，避免「上仗…今仗…」雷同）；"
         "近績跑法要用「近績／上仗」開首，唔好用「本場」寫到似今晚已經跑完；"
         "三場 comment 收尾句要唔同；"
         "只講公開數據／統計傾向／模型推演，禁止心水、貼士、投注誘導；"
@@ -330,7 +330,7 @@ def _render_social_copy(
     if hashtags:
         st.code(" ".join(hashtags), language=None)
 
-    # 已保存的 post_text 可能按 60 字截斷；預覽按精選評述全文重排。
+    # 已保存的 post_text 可能按舊字數截斷；預覽按精選評述全文重排。
     post_text = format_social_post_text(social_data).strip()
     if not post_text:
         post_text = str(social_data.get("post_text") or "").strip()
