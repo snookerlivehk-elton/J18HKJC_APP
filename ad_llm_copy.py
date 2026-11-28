@@ -688,6 +688,7 @@ def format_social_post_text(social_data: Dict[str, Any], *, copy_data: Optional[
     if title:
         if daypart in {"今日", "聽日"}:
             title = title.replace("今晚", daypart).replace("今夜", daypart)
+            title = title.replace("夜賽", "日賽").replace("夜馬", "日馬")
             if daypart == "聽日":
                 title = title.replace("今日", "聽日")
         lines.append(title)
@@ -695,6 +696,7 @@ def format_social_post_text(social_data: Dict[str, Any], *, copy_data: Optional[
     if subtitle and not _is_system_subtitle(subtitle):
         if daypart in {"今日", "聽日"}:
             subtitle = subtitle.replace("今晚", daypart).replace("今夜", daypart)
+            subtitle = subtitle.replace("夜賽", "日賽").replace("夜馬", "日馬")
             if daypart == "聽日":
                 subtitle = subtitle.replace("今日", "聽日")
         lines.append(subtitle)
@@ -1123,6 +1125,9 @@ class AdSocialCopywriter:
         if daypart in {"今日", "聽日"}:
             title = title.replace("今晚", daypart).replace("今夜", daypart)
             subtitle = subtitle.replace("今晚", daypart).replace("今夜", daypart)
+            # LLM 偶發誤寫「夜賽」——日馬一律校正
+            title = title.replace("夜賽", "日賽").replace("夜馬", "日馬")
+            subtitle = subtitle.replace("夜賽", "日賽").replace("夜馬", "日馬")
             if daypart == "聽日":
                 title = title.replace("今日", "聽日")
                 subtitle = subtitle.replace("今日", "聽日")
