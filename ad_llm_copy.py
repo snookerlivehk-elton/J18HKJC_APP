@@ -24,8 +24,8 @@ SOCIAL_COPY_FILE = "social_copy.json"
 # 文案生成器版本：改 prompt／去雷同邏輯時要遞增。
 # meeting_tick 發現 archive 嘅 gen_version 唔同就會自動 force 重產，唔使人手撳掣。
 SOCIAL_COPY_GEN_VERSION = (
-    os.getenv("AD_SOCIAL_GEN_VERSION") or "2026-11-29.paddock.4"
-).strip() or "2026-11-29.paddock.4"
+    os.getenv("AD_SOCIAL_GEN_VERSION") or "2026-11-29.paddock.5"
+).strip() or "2026-11-29.paddock.5"
 
 # 精選評述字數上限（繁體字元）；略放寬以便寫出連貫、有判斷嘅短評
 def _comment_max_chars() -> int:
@@ -184,13 +184,15 @@ DEFAULT_SOCIAL_SYSTEM_PROMPT = (
     "1b) candidates 已限綜合頭名（fused top-N）；只能從中揀，唔好跳去名單更後嘅馬。\n"
     "2) comment 只能引用該馬的官方近績文字（form_text）事實，不可虛構，亦不要用勝率％湊字數；\n"
     "   只可寫成研究觀察／統計傾向，不可寫成投注指令。\n"
-    "2b) 這是「賽前」研究貼文：近績跑法必須標明係「近績／上仗／過往」，\n"
+    "2b) 這是「賽前」研究貼文：跑法要用過去時間線（上仗／之前／日期／上回），\n"
+    "   但禁止三場都以「近績」或「近績：」開場；時間線可放句中。\n"
     "   禁止用「本場」指今晚未跑場次；禁止整段寫到似賽事進行中或已經完賽。\n"
     "2c) 三場 featured 必須用唔同觀察角度：步速／走位／恢復／路程；每場 JSON 加 "
     '"angle"（四選一）。angle 只係內部標籤，唔好寫進 comment 開場。\n'
     "2d) 【反模板／反 AI 感】：\n"
     "   - 禁止三場都用「上仗…。今仗…」；最多一場。\n"
-    "   - 三場開首、節奏、收尾必須互異；唔好三場都以「近績：」開場。\n"
+    "   - 三場開首、節奏、收尾必須互異；嚴禁三場（甚至兩場）都以「近績」開場。\n"
+    "   - 開場可以係馬名、距離、畫面、轉折（例如「返千四」「極快步速下」「傷後復出」）。\n"
     "   - 每場只抽 1–2 個最刺眼事實，組成連貫短評；唔好逐句改寫官方全文。\n"
     "   - 收尾要具體，避免「形勢不差」「有助取位」「值得留意」等空話。\n"
     "3) 標題要吸引、有立場，但不可偏離事實，不可誇大成「穩膽」「必中」，亦不可出現貼士／心水口吻。\n"
@@ -332,7 +334,7 @@ def _is_system_subtitle(text: str) -> bool:
     return any(m in s for m in _PUBLIC_SYSTEM_MARKERS)
 
 
-# 近績跑法用詞：出現時若無「近績／上仗」前綴，易被讀成今晚已經開跑
+# 近績跑法用詞：若完全無時間線，易被讀成今晚已經開跑
 _RACE_RUNNING_MARKERS = (
     "出閘",
     "直路上",
@@ -347,32 +349,45 @@ _RACE_RUNNING_MARKERS = (
     "進展不大",
     "走二疊",
 )
-_PAST_FORM_PREFIX_RE = re.compile(r"^(近績|上仗|往績|過往|歷史)")
+# 已有過去時間線（唔一定要開場寫「近績」）
+_PAST_FORM_ANYWHERE_RE = re.compile(
+    r"(近績|上仗|往績|過往|歷史|之前|上回|前仗|再之前|返千|回師|"
+    r"\d{1,2}/\d{1,2})"
+)
+_PAST_FORM_PREFIX_RE = re.compile(r"^(近績|上仗|往績|過往|歷史|上回|之前)")
 _GENERIC_CHALLENGE_TAIL = "值得留意其是否能夠挑戰領放馬"
+# 舊邏輯強加嘅「近績：」開場——一律剝走
+_FORCED_JINJI_OPEN_RE = re.compile(r"^近績[：:]\s*")
 
 
 def _needs_prerace_form_frame(text: str) -> bool:
+    """只有「完全無過去時間線」又寫到似現場跑緊，先要補時間線。"""
     s = str(text or "").strip()
-    if not s or _PAST_FORM_PREFIX_RE.match(s):
+    if not s:
+        return False
+    if _PAST_FORM_ANYWHERE_RE.search(s):
         return False
     return any(m in s for m in _RACE_RUNNING_MARKERS)
 
 
 def _frame_as_prerace_form_comment(text: str) -> str:
-    """把易被誤讀成「本場賽況」的近績句，改成明確賽前／近績語氣。"""
+    """賽前語氣校正：禁止一律加「近績：」（三場同一開場正是模板元兇）。"""
     s = str(text or "").strip()
     if not s:
         return s
     # 弱化重複罐頭收尾（高互動模型常抄同一句）
     if s.endswith(_GENERIC_CHALLENGE_TAIL):
         s = s[: -len(_GENERIC_CHALLENGE_TAIL)].rstrip("，,；; ")
-        s = f"{s}，賽前可對照步速走位會否延續" if s else "近績步速走位，賽前可對照會否延續"
+        s = f"{s}，步速走位會否重演先係關鍵" if s else "步速走位會否重演先係關鍵"
+    # 剝走舊版強加嘅「近績：」
+    s = _FORCED_JINJI_OPEN_RE.sub("", s).lstrip()
+    if s.startswith("本場"):
+        s = s[2:].lstrip("，, ")
     if not _needs_prerace_form_frame(s):
         return s
-    if s.startswith("本場"):
-        s = "近績顯示" + s[2:]
-    elif not _PAST_FORM_PREFIX_RE.match(s):
-        s = "近績：" + s
+    # 仍無時間線：用「上回」自然帶過，唔好再用「近績：」
+    if not _PAST_FORM_PREFIX_RE.match(s):
+        s = "上回" + s
     return s
 
 
@@ -398,6 +413,7 @@ def _apply_angle_ending(comment: str, angle_label: str) -> str:
     """
     del angle_label  # 角度只作分配標籤，唔再寫進正文
     s = str(comment or "").strip()
+    s = _FORCED_JINJI_OPEN_RE.sub("", s)
     s = _ANGLE_OPENER_RE.sub("", s)
     s = _AI_FILLER_RE.sub("", s)
     s = _ANGLE_TAIL_RE.sub("", s).rstrip("，,；;。.!！ ")
@@ -407,6 +423,24 @@ def _apply_angle_ending(comment: str, angle_label: str) -> str:
     if len(s) > limit:
         s = s[:limit].rstrip("，,；;。.!！ ")
     return s[:limit]
+
+
+def _diversify_jinji_openings(rows: List[Dict[str, Any]]) -> None:
+    """若 ≥2 場以「近績」開場，剝走開場詞，逼出唔同起筆。"""
+    if len(rows) < 2:
+        return
+    jinji_idx = [
+        i
+        for i, row in enumerate(rows)
+        if str(row.get("comment") or "").lstrip().startswith(("近績", "近績：", "近績:"))
+    ]
+    if len(jinji_idx) < 2:
+        return
+    # 保留最多一場可以近績開；其餘剝走前綴
+    for i in jinji_idx[1:]:
+        c = str(rows[i].get("comment") or "").lstrip()
+        c = re.sub(r"^近績[：:]?\s*", "", c)
+        rows[i]["comment"] = _apply_angle_ending(c, str(rows[i].get("angle") or "步速"))
 
 
 def _rewrite_shang_jin_template(comment: str, angle_label: str, opener_idx: int = 0) -> str:
@@ -468,6 +502,7 @@ def _assign_distinct_angles(rows: List[Dict[str, Any]]) -> None:
         row["angle"] = preferred
         row["comment"] = _apply_angle_ending(str(row.get("comment") or ""), preferred)
     _break_template_sameness(rows)
+    _diversify_jinji_openings(rows)
 
 
 def _primary_picks_for_race(race: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], str]:

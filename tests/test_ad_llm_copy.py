@@ -112,7 +112,9 @@ def test_frame_prerace_comment_marks_past_form():
 
     raw = "本場銀亮濠俠以中等步速出閘，走二疊第二位，直路上進展不大，值得留意其走勢是否會有改變。"
     framed = _frame_as_prerace_form_comment(raw)
-    assert framed.startswith("近績")
+    # 唔再強加「近績：」；用「上回」等自然時間線即可
+    assert framed.startswith(("上回", "上仗", "之前"))
+    assert not framed.startswith("近績")
     assert "本場" not in framed[:4]
     assert "出閘" in framed
 
@@ -121,12 +123,17 @@ def test_frame_prerace_comment_marks_past_form():
         "但進一步落後領放馬，值得留意其是否能夠挑戰領放馬"
     )
     out = _humanize_comment(canned, daypart="今晚")
-    assert out.startswith("近績")
+    assert out.startswith(("上回", "上仗", "之前"))
+    assert not out.startswith("近績")
     assert "值得留意其是否能夠挑戰領放馬" not in out
     assert len(out) <= COMMENT_MAX_CHARS
 
-    already = "近績：直路望空後追回，走勢續進。"
+    # 已有「上仗」時間線：唔好再套「近績：」
+    already = "上仗直路望空後追回，走勢續進。"
     assert _frame_as_prerace_form_comment(already) == already
+    # 舊版「近績：」開場要剝走
+    stripped = _frame_as_prerace_form_comment("近績：直路望空後追回，走勢續進。")
+    assert not stripped.startswith("近績")
 
 
 def test_break_template_sameness_rewrites_shang_jin_opens():
@@ -397,6 +404,8 @@ def test_normalize_frames_live_sounding_comments():
     assert all("本場" not in c[:6] for c in comments)
     assert "值得留意其是否能夠挑戰領放馬" not in "".join(comments)
     assert all(not c.startswith(("步速先講", "走位先睇", "末段先論")) for c in comments)
+    # 唔好再被系統強加「近績：」開場
+    assert sum(1 for c in comments if c.startswith("近績")) <= 1
     # 兩場原本同一罐頭收尾，normalize 後唔應完全相同
     assert len(set(comments)) == 3
 
