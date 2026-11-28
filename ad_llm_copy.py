@@ -24,8 +24,8 @@ SOCIAL_COPY_FILE = "social_copy.json"
 # 文案生成器版本：改 prompt／去雷同邏輯時要遞增。
 # meeting_tick 發現 archive 嘅 gen_version 唔同就會自動 force 重產，唔使人手撳掣。
 SOCIAL_COPY_GEN_VERSION = (
-    os.getenv("AD_SOCIAL_GEN_VERSION") or "2026-11-29.paddock.3"
-).strip() or "2026-11-29.paddock.3"
+    os.getenv("AD_SOCIAL_GEN_VERSION") or "2026-11-29.paddock.4"
+).strip() or "2026-11-29.paddock.4"
 
 # 精選評述字數上限（繁體字元）；略放寬以便寫出連貫、有判斷嘅短評
 def _comment_max_chars() -> int:
@@ -47,15 +47,16 @@ def featured_fused_top_n() -> int:
     return max(1, min(int(n), 4))
 
 
-# 三場精選必須用唔同觀察角度（P2-7）；收尾要互異，禁止三場同一句式
-# 收尾用「名嘴一句判斷」，唔好再塞報告腔罐頭句
+# 三場精選必須用唔同觀察角度（P2-7）；角度只作內部標籤，唔好寫成「XX先講：」罐頭開場
+# tail 欄位保留畀舊測試／剝離用，正式輸出唔再強制追加
 OBSERVATION_ANGLES: List[Tuple[str, str, str]] = [
-    ("pace", "步速", "出閘一亂，成局就變"),
-    ("position", "走位", "閘位同直路，先至講得成"),
-    ("recovery", "恢復", "末段透得起，先有得傾"),
-    ("distance", "路程", "距離一轉，適性先係答案"),
+    ("pace", "步速", ""),
+    ("position", "走位", ""),
+    ("recovery", "恢復", ""),
+    ("distance", "路程", ""),
 ]
 _ANGLE_BY_LABEL = {label: (key, label, tail) for key, label, tail in OBSERVATION_ANGLES}
+# 舊版罐頭收尾／標籤開場——一律剝走，避免成品似模板
 _ANGLE_TAIL_RE = re.compile(
     r"(，)?("
     r"賽前可對照[^。]{0,28}"
@@ -69,17 +70,30 @@ _ANGLE_TAIL_RE = re.compile(
     r"|距離一轉，適性先係答案"
     r"|值得留意其是否能夠挑戰領放馬"
     r"|值得留意其走勢是否會有改變。?"
+    r"|模型觀察值得跟進"
+    r"|值得跟住睇"
     r")$"
 )
-# 三場開首若撞同一模板（上仗…今仗…），用角度專屬開場改寫
+_ANGLE_OPENER_RE = re.compile(
+    r"^(步速先講|出閘呢下|出閘節奏方面|近績步速上|"
+    r"走位先睇|走位痕跡上|閘位同路線|閘位與路線上|"
+    r"末段先論|末段續力上|恢復力呢邊|收鞭後恢復上|"
+    r"路程呢點|路程適性上|距離一轉|距離切換上)[：:]\s*"
+)
+# 撞模板時用自然起筆（唔好再用「標籤：」開場）
 _ANGLE_OPENERS: Dict[str, Tuple[str, ...]] = {
-    "步速": ("步速先講：", "出閘呢下："),
-    "走位": ("走位先睇：", "閘位同路線："),
-    "恢復": ("末段先論：", "恢復力呢邊："),
-    "路程": ("路程呢點：", "距離一轉："),
+    "步速": ("", "出閘嗰下——"),
+    "走位": ("", "路線呢邊——"),
+    "恢復": ("", "末段嗰下——"),
+    "路程": ("", "呢個距離——"),
 }
 _TEMPLATE_OPEN_RE = re.compile(r"^(上仗|近績[：:]|近績顯示)")
 _SHANG_JIN_RE = re.compile(r"^上仗(?P<body>.+?)(?:。|；)?\s*今仗(?P<now>.+)$")
+_AI_FILLER_RE = re.compile(
+    r"(模型觀察[：:]\s*|呢種[^，。]{2,18}係模型(?:觀察|跟進)重點[，,]?|"
+    r"係模型跟進重點[，,]?|公開近績同模型推演[，,]?|"
+    r"只講研究觀察[，,]?唔講貼士[。]?)"
+)
 
 # UI / API 用的語氣預設鍵值（預設高互動型；選項順序以預設為先）
 TONE_HIGH_INTERACTION = "high_interaction"
@@ -90,30 +104,30 @@ DEFAULT_TONE = TONE_HIGH_INTERACTION
 TONE_PRESETS: Dict[str, Dict[str, str]] = {
     TONE_HIGH_INTERACTION: {
         "label": "高互動型",
-        "hint": "名嘴練馬師口吻：簡練、有趣味、篤定又客觀；易讚易留言。（預設）",
-        "style_block": """語氣：高互動型＝本地當紅名嘴練馬師對住鏡頭講（預設）
-- 簡練、有趣味、篤定，但句句有公開近績／模型根據；唔好空喊口號。
-- 標題可帶提問或一句「死點」，叫人留言一齊睇模型觀察。
-- comment 像短片旁白：先甩最刺眼近績事實 → 一句點解值得跟住睇 → 收一句判斷。
-- 適量港式助詞（喎／囉／呀），但唔好整篇口水話。
+        "hint": "真人名嘴拆局：自然、有脾氣、唔似模板／AI 流水帳。（預設）",
+        "style_block": """語氣：高互動型＝真人名嘴對住鏡頭即場拆（預設）
+- 像一個真人講完一仗再講下一仗：有輕重、有停頓、有自己嘅收束，唔好填表格。
+- 標題可以有死點或提問，但唔好三場標題腔同一套。
+- comment：用近績事實講故事，收一句你自己嘅判斷；禁止「標籤：」開場，禁止三場共用同一收尾口號。
+- 少用「模型觀察／值得跟住睇／呢種…係重點」呢類 AI 口頭禪；事實講完，判斷自然出。
+- 適量港式助詞，但唔好整篇口水話。
 - 禁止投注誘導：唔好寫心水、貼士、跟注、回報、必中。""",
     },
     TONE_PROFESSIONAL: {
         "label": "專業型",
-        "hint": "名嘴練馬師專業版：篤定、重點清晰、少廢話，仍要有現場感。",
-        "style_block": """語氣：專業型＝名嘴練馬師專業短評
-- 篤定、乾淨、重點先行；像對住馬房同事講形勢，唔好像公文報告。
-- 標題用焦點句或一句判斷，保持克制但有立場。
-- comment：抽 1–2 個死點寫連貫短評；開場／收尾三場必須互異。
+        "hint": "馬房同事口吻：篤定、乾淨、唔似報告模板。",
+        "style_block": """語氣：專業型＝馬房同事短評
+- 篤定、乾淨；像對同事講「呢仗死位喺邊」，唔好像公文或 AI 摘要。
+- 開場直接入事實，收尾用你自己嘅一句，三場句式必須互異。
+- 禁止標籤式開場同罐頭收尾。
 - 禁止投注誘導：唔好寫心水、貼士、跟注、回報、必中。""",
     },
     TONE_PASSIONATE: {
         "label": "熱情型",
-        "hint": "名嘴練馬師有氣勢版：節奏快、有現場感，但仍忠於數據。",
-        "style_block": """語氣：熱情型＝名嘴練馬師賽前短片旁白
-- 有氣勢、有節奏，像開波前對住鏡頭拆局；但唔好誇大成「必中」。
-- 標題可以有感染力，仍鎖定研究觀察。
-- comment 可以短而有力，必須忠於近績事實。
+        "hint": "賽前短片旁白：有氣勢，但仍要自然、唔似模板。",
+        "style_block": """語氣：熱情型＝賽前短片旁白
+- 有氣勢、有節奏；但每場要有唔同呼吸，唔好三場同一高潮句。
+- 忠於近績事實；禁止罐頭開場／收尾。
 - 禁止投注誘導：唔好寫心水、貼士、跟注、回報、必中。""",
     },
 }
@@ -148,19 +162,21 @@ HK_WRITING_RULES = """文筆必須像「香港本地」發出嘅公開數據研�
 
 
 DEFAULT_SOCIAL_SYSTEM_PROMPT = (
-    "你是香港本地當紅「名嘴練馬師」口吻的賽事數據評述員（J18）。\n"
+    "你是香港本地當紅「名嘴練馬師」——但寫出來必須像真人即場拆局，\n"
+    "絕對唔可以似模板、唔可以似 AI 摘要、唔可以似填表交功課（J18）。\n"
     "產品只做公開數據統計、模型推演與歷史紀錄展示；不提供投注、賠率、注碼、跟注或任何賭博服務。\n"
-    "你會根據全賽日「綜合分析名單」與官方賽績指引近績文字，挑選 3 場最值得拆局的研究場次，\n"
-    "每場只揀 1 匹馬，寫成連貫、專業、有現場感的重點評述。\n"
+    "根據全賽日「綜合分析名單」與官方近績文字，揀 3 場最值得拆的場次，每場 1 匹馬。\n"
     "\n"
-    "【聲線死則】簡練、趣味、篤定、客觀：\n"
-    "- 像對住鏡頭／馬房同事講：先甩最刺眼嘅近績死點，再講點解模型跟住睇，收一句清晰判斷。\n"
-    "- 要有名嘴節奏與趣味，但每句必須可回溯 form_text；唔好空喊、唔好公文謄寫、唔好翻譯腔。\n"
-    "- 禁止寫到似貼士推介；用「值得跟住睇／形勢關鍵／模型觀察」代替「看好／跟注」。\n"
+    "【聲線死則】簡練、趣味、篤定、客觀，而且要「唔似機械」：\n"
+    "- 每場用唔同句式呼吸：有場可以短句開波，有場可以先講一個畫面再收。\n"
+    "- 直接入近績事實，收你自己一句判斷；唔好先貼標籤再開講。\n"
+    "- 禁止 AI／模板口頭禪：模型觀察、值得跟住睇、呢種…係重點、逐個死點、公開近績＋模型推演。\n"
+    "- 禁止三場共用同一收尾口號；禁止「步速先講／走位先睇／末段先論」呢類開場。\n"
+    "- 每句必須可回溯 form_text；唔好空喊、唔好公文謄寫、唔好翻譯腔、唔好貼士腔。\n"
     "\n"
     "固定貼文結構取向（系統會另加文末合規聲明，你唔好重複寫免責全文）：\n"
-    "A) 開頭｜一句死點／提問，鎖住今日拆局主題\n"
-    "B) 本體｜三場重點評述（研究觀察；禁止叫人下注）\n"
+    "A) 開頭｜一句有脾氣的主題（唔好寫到似工作報告標題）\n"
+    "B) 本體｜三場重點評述（禁止叫人下注）\n"
     "C) 呼籲｜引導免費登入／查看模型紀錄與系統更新（研究向 CTA）\n"
     "\n"
     "你必須遵守：\n"
@@ -171,13 +187,12 @@ DEFAULT_SOCIAL_SYSTEM_PROMPT = (
     "2b) 這是「賽前」研究貼文：近績跑法必須標明係「近績／上仗／過往」，\n"
     "   禁止用「本場」指今晚未跑場次；禁止整段寫到似賽事進行中或已經完賽。\n"
     "2c) 三場 featured 必須用唔同觀察角度：步速／走位／恢復／路程；每場 JSON 加 "
-    '"angle"（四選一），收尾判斷要對應該角度，禁止三場抄同一收尾。\n'
-    "2d) 【反雷同＋要精彩】三場 comment 禁止同一骨架：\n"
-    "   - 禁止三場都用「上仗…。今仗…」兩段式；最多一場可以用呢個句式。\n"
-    "   - 三場開首必須互異；唔好三場都以「近績：」開場。\n"
-    "   - 每場只抽 form_text 最關鍵 1–2 個事實，組成連貫短評；唔好逐句改寫官方全文。\n"
-    "   - 避免「形勢不差」「有助取位」「值得留意」等空泛收束；要有具體死點＋判斷。\n"
-    "   - 寫到似名嘴拆局：有輕重、有轉折、有一句收束，唔好流水帳。\n"
+    '"angle"（四選一）。angle 只係內部標籤，唔好寫進 comment 開場。\n'
+    "2d) 【反模板／反 AI 感】：\n"
+    "   - 禁止三場都用「上仗…。今仗…」；最多一場。\n"
+    "   - 三場開首、節奏、收尾必須互異；唔好三場都以「近績：」開場。\n"
+    "   - 每場只抽 1–2 個最刺眼事實，組成連貫短評；唔好逐句改寫官方全文。\n"
+    "   - 收尾要具體，避免「形勢不差」「有助取位」「值得留意」等空話。\n"
     "3) 標題要吸引、有立場，但不可偏離事實，不可誇大成「穩膽」「必中」，亦不可出現貼士／心水口吻。\n"
     f"4) 每匹馬的 comment 必須是繁體中文，{COMMENT_MAX_CHARS} 字內。\n"
     "5) 優先挑選：綜合頭位、同時獲模型與 AI 支持（sources 含 model+ai）、或近績有明確死點／走勢轉折的場次。\n"
@@ -186,17 +201,17 @@ DEFAULT_SOCIAL_SYSTEM_PROMPT = (
     "\n"
     "嚴格輸出 JSON（不要 markdown 代碼塊）：\n"
     "{\n"
-    '  "title": "有死點、忠於事實的研究向標題",\n'
-    '  "subtitle": "可選，1 句補充（方法／模型觀察）",\n'
+    '  "title": "有死點、忠於事實、唔似報告嘅標題",\n'
+    '  "subtitle": "可選，1 句補充（唔好官腔）",\n'
     '  "featured": [\n'
     "    {\n"
     '      "race_no": 1,\n'
     '      "race_id": "20260909HV01",\n'
     '      "horse_no": 3,\n'
     '      "horse_name": "馬名",\n'
-    f'      "comment": "{COMMENT_MAX_CHARS}字內名嘴短評（忠於近績、有判斷）",\n'
+    f'      "comment": "{COMMENT_MAX_CHARS}字內真人短評（忠於近績、有判斷、唔似模板）",\n'
     '      "angle": "步速",\n'
-    '      "basis": "簡短說明為何揀這場作研究分享"\n'
+    '      "basis": "簡短說明為何揀這場"\n'
     "    }\n"
     "  ],\n"
     '  "hashtags": ["#J18", "#賽事數據", "#模型分析"]\n'
@@ -377,40 +392,43 @@ def _detect_observation_angle(text: str, preferred: Optional[str] = None) -> str
 
 
 def _apply_angle_ending(comment: str, angle_label: str) -> str:
-    """確保 comment 收尾對應指定觀察角度，並截斷字數。"""
+    """剝走罐頭開場／收尾同 AI 口頭禪，只保留自然短評並截斷字數。
+
+    不再強制追加角度口號——呢一步正正係「似模板」嘅元兇。
+    """
+    del angle_label  # 角度只作分配標籤，唔再寫進正文
     s = str(comment or "").strip()
-    meta = _ANGLE_BY_LABEL.get(angle_label) or OBSERVATION_ANGLES[0]
-    tail = meta[2]
+    s = _ANGLE_OPENER_RE.sub("", s)
+    s = _AI_FILLER_RE.sub("", s)
     s = _ANGLE_TAIL_RE.sub("", s).rstrip("，,；;。.!！ ")
-    # 預留尾句空間
+    s = re.sub(r"[，,]{2,}", "，", s)
+    s = re.sub(r"\s{2,}", " ", s).strip(" ，,；;")
     limit = _comment_max_chars()
-    budget = max(8, limit - len(tail) - 1)
-    if len(s) > budget:
-        s = s[:budget].rstrip("，,；;。.!！ ")
-    out = f"{s}，{tail}" if s else tail
-    return out[:limit]
+    if len(s) > limit:
+        s = s[:limit].rstrip("，,；;。.!！ ")
+    return s[:limit]
 
 
 def _rewrite_shang_jin_template(comment: str, angle_label: str, opener_idx: int = 0) -> str:
-    """把「上仗…今仗…」罐頭兩段式，改成角度開場＋濃縮事實。"""
+    """把「上仗…今仗…」罐頭兩段式，改成自然敘事（唔用標籤開場）。"""
     s = str(comment or "").strip()
     m = _SHANG_JIN_RE.match(s)
     openers = _ANGLE_OPENERS.get(angle_label) or _ANGLE_OPENERS["步速"]
     opener = openers[opener_idx % len(openers)]
     if not m:
-        # 仍係「上仗／近績」開頭但唔係完整兩段式 → 換開場詞
         if _TEMPLATE_OPEN_RE.match(s):
             body = _TEMPLATE_OPEN_RE.sub("", s, count=1).lstrip("：: ")
-            return f"{opener}{body}"
+            return f"{opener}{body}" if opener else body
         return s
     past = str(m.group("body") or "").strip(" ，,；;")
     now = str(m.group("now") or "").strip(" ，,；;")
-    # 濃縮：過去事實一句 + 今仗焦點一句，避免全文複述
     if past and now:
-        return f"{opener}{past}；今仗{now}"
-    if past:
-        return f"{opener}{past}"
-    return f"{opener}{now}" if now else s
+        core = f"{past}——而家要睇{now}"
+    elif past:
+        core = past
+    else:
+        core = now or s
+    return f"{opener}{core}" if opener else core
 
 
 def _break_template_sameness(rows: List[Dict[str, Any]]) -> None:

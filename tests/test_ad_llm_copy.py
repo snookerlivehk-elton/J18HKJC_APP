@@ -162,10 +162,11 @@ def test_break_template_sameness_rewrites_shang_jin_opens():
     # 唔應仲係三場都以「上仗」開首
     assert sum(1 for c in comments if c.startswith("上仗")) <= 1
     # 開場詞應分散
-    assert any(c.startswith("步速先講") or c.startswith("出閘呢下") for c in comments)
-    assert any("走位" in c[:8] or "閘位" in c[:10] for c in comments)
+    # 唔好再出「標籤：」罐頭開場
+    assert all(not c.startswith(("步速先講", "走位先睇", "末段先論", "路程呢點")) for c in comments)
+    assert sum(1 for c in comments if "出閘一亂" in c or "閘位同直路，先至講得成" in c) == 0
     assert all(len(c) <= COMMENT_MAX_CHARS for c in comments)
-    assert "名嘴" in DEFAULT_SOCIAL_SYSTEM_PROMPT or "上仗…。今仗…" in DEFAULT_SOCIAL_SYSTEM_PROMPT
+    assert "唔似模板" in DEFAULT_SOCIAL_SYSTEM_PROMPT or "反模板" in DEFAULT_SOCIAL_SYSTEM_PROMPT
 
 
 def test_parse_llm_json_from_fence():
@@ -392,22 +393,10 @@ def test_normalize_frames_live_sounding_comments():
         },
     )
     comments = [r["comment"] for r in data["featured"]]
-    # 近績時間線：要有近績／角度開場，唔好用「本場」起筆
-    assert all(
-        c.startswith("近績")
-        or c.startswith("出閘")
-        or c.startswith("步速")
-        or c.startswith("走位")
-        or c.startswith("閘位")
-        or c.startswith("末段")
-        or c.startswith("收鞭")
-        or c.startswith("恢復")
-        or c.startswith("路程")
-        or c.startswith("距離")
-        for c in comments
-    )
+    # 唔好用「本場」起筆；罐頭收尾要剝走
     assert all("本場" not in c[:6] for c in comments)
     assert "值得留意其是否能夠挑戰領放馬" not in "".join(comments)
+    assert all(not c.startswith(("步速先講", "走位先睇", "末段先論")) for c in comments)
     # 兩場原本同一罐頭收尾，normalize 後唔應完全相同
     assert len(set(comments)) == 3
 
