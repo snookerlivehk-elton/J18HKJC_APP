@@ -102,7 +102,7 @@ def test_build_system_prompt_uses_hk_and_tone():
     assert "綜合分析名單" in prompt or "綜合分析" in prompt
     assert "投注" in prompt  # 禁用作引導／出現喺禁用說明
     assert "研究" in prompt or "統計" in prompt
-    assert "#賽事數據" in prompt or "#模型分析" in prompt
+    assert "hashtag" in prompt.lower() or "標籤" in prompt
     assert str(COMMENT_MAX_CHARS) in prompt
     assert "近績" in prompt and "本場" in prompt  # 賽前時間線規則
     assert "{{" not in prompt
@@ -349,10 +349,11 @@ def test_normalize_remaps_outside_fused_top_n_and_adds_pick_reason(monkeypatch):
     assert len(set(angles)) == 3
     endings = [r["comment"] for r in data["featured"]]
     assert len(set(endings)) == 3
-    assert "#夜馬" in data["hashtags"]
+    assert "#香港賽馬" in data["hashtags"]
+    assert "#HorseRacingTips" in data["hashtags"]
     assert "#日馬" not in data["hashtags"]
-    assert "#跑馬地" in data["hashtags"]
-    assert "#沙田" not in data["hashtags"]
+    assert "#夜馬" not in data["hashtags"]
+    assert "賽前形勢筆記" in data["post_text"]
     assert "#日馬" not in data["post_text"]
 
 
@@ -441,6 +442,7 @@ def test_format_social_day_meeting_no_tonight_or_system():
             "racing_date": "2026-09-13",
             "course": "ST",
             "session": "日",
+            "start_time": "13:00",
         }
     }
     social = {
@@ -464,9 +466,15 @@ def test_format_social_day_meeting_no_tonight_or_system():
     assert "自動補齊" not in text
     assert "能量" not in text
     assert "1W1W" not in text
-    assert "#沙田" in text
-    assert "#日馬" in text
-    assert text.count("#") <= 12  # ≤6 tags roughly
+    # 一鍵發佈版式：日期頭 + 形勢筆記 + CTA + 固定 hashtag
+    assert "2026年9月13日" in text
+    assert "沙田" in text
+    assert "13:00" in text
+    assert "賽前形勢筆記" in text
+    assert "即刻打開手機瀏覽器登入 j18.hk" in text
+    assert "#香港賽馬" in text
+    assert "#HorseRacingTips" in text
+    assert "今季模型整合" not in text
     assert "j18.hk" in text.lower() or "J18.hk" in text
 
 
@@ -538,6 +546,7 @@ def test_normalize_strips_system_subtitle_for_day():
     assert ("聽日" in data["title"]) or ("今日" in data["title"]) or ("邊場" in data["title"])
     assert data["subtitle"] == ""
     assert "能量" not in data["featured"][0]["comment"]
-    assert any(h in data["hashtags"] for h in ["#J18", "#賽事數據", "#模型分析"]) or "#賽事數據" in data["hashtags"]
-    assert len(data["hashtags"]) <= 6
+    assert "#香港賽馬" in data["hashtags"]
+    assert "#HorseRacingTips" in data["hashtags"]
+    assert "賽前形勢筆記" in data["post_text"]
     assert "LLM 暫時未能" not in data["post_text"]

@@ -23,10 +23,10 @@ SOCIAL_COPY_FILE = "social_copy.json"
 
 # 文案生成器版本：改 prompt／去雷同邏輯時要遞增。
 # meeting_tick 發現 archive 嘅 gen_version 唔同就會自動 force 重產，唔使人手撳掣。
-# paddock.6＝2026-11-29 人工確認可用；paddock.7＝禁止「死點：／判斷：」表頭標籤＋預設高互動聲線。
+# paddock.6＝2026-11-29 人工確認可用；paddock.7＝禁表頭標籤；paddock.8＝恢復 11/29 FB/IG 一鍵發佈版式。
 SOCIAL_COPY_GEN_VERSION = (
-    os.getenv("AD_SOCIAL_GEN_VERSION") or "2026-11-29.paddock.7"
-).strip() or "2026-11-29.paddock.7"
+    os.getenv("AD_SOCIAL_GEN_VERSION") or "2026-11-29.paddock.8"
+).strip() or "2026-11-29.paddock.8"
 
 # ---------------------------------------------------------------------------
 # 精選評述定稿規則（Canon）——以後出稿一律跟呢套；改規則先改呢度再遞增 gen_version。
@@ -161,16 +161,47 @@ TONE_PRESETS: Dict[str, Dict[str, str]] = {
     },
 }
 
-# 所有社交文案結尾固定加入（程式強制附加，唔依賴 LLM）
-# 合規定位：公開數據／模型研究；禁止投注誘導用詞
-POST_FOOTER_LINES: List[str] = [
-    "今季模型整合多項公開賽事資料，逐場做統計分析同模型推演。\n免費登入 j18.hk，查看部分場次分析、模型紀錄及系統更新，一齊追蹤模型表現。",
-    "⚠️ 內容只供資料研究及參考，不構成投注建議；不保證任何結果。過往表現不代表未來表現。未滿18歲切勿參與賭博。",
+# Facebook / IG 一鍵發佈骨架（頭尾固定；中間 title／subtitle／精選由 LLM 填）
+# 對齊 2026-11-29 人工確認可貼版本：日期頭 → 形勢筆記 → 正文 → CTA → 免責 → hashtag
+POST_GREETING = (
+    "J18.hk 賽前形勢筆記：跟足公開近績同走勢對照，整理三場值得細睇嘅觀察，供各位參考。"
+)
+POST_CTA = "即刻打開手機瀏覽器登入 j18.hk 查看即時賽事數據。"
+POST_DISCLAIMER = (
+    "⚠️ 內容只供資料研究及參考，不構成投注建議；未滿18歲切勿參與賭博。"
+)
+POST_FOOTER_LINES: List[str] = [POST_CTA, POST_DISCLAIMER]
+
+# 發佈用 hashtag（固定尾段；保留用戶確認清單方便一次複製）
+PUBLISH_HASHTAGS: List[str] = [
+    "#香港賽馬",
+    "#賽馬",
+    "#賽馬貼士",
+    "#賽馬心水",
+    "#四重彩",
+    "#賽馬會",
+    "#賽事分析",
+    "#賽馬預測",
+    "#馬龍",
+    "#賽馬賠率",
+    "#賽馬直播",
+    "#HKJC",
+    "#獨贏",
+    "#過關",
+    "#J18賽馬",
+    "#HorseRacingTips",
 ]
+
+_WEEKDAY_ZH = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
+_VENUE_ZH = {"ST": "沙田", "HV": "跑馬地"}
 
 
 def post_footer_text() -> str:
     return "\n\n".join(POST_FOOTER_LINES)
+
+
+def post_greeting_text() -> str:
+    return POST_GREETING
 
 
 HK_WRITING_RULES = """文筆必須像「香港本地」發出嘅公開數據研究貼文，唔好似國語翻譯腔，亦唔好似賭波／貼士廣告：
@@ -187,7 +218,7 @@ HK_WRITING_RULES = """文筆必須像「香港本地」發出嘅公開數據研�
    「照住買」「跟住落」。模型輸出只可寫成「研究觀察／統計傾向／模型推演結果」。
 8) 優先用語：公開數據、統計分析、特徵整合、模型推演、歷史回測、模型紀錄、系統更新、
    研究參考、數據追蹤、方法說明、場次分析範例。
-9) hashtag 只用研究向，例如 #賽事數據 #模型分析 #公開數據；禁止 #賽馬貼士 等貼士向標籤。"""
+9) 正文唔好發明 hashtag；系統會在貼文最尾附加固定發佈標籤。"""
 
 
 DEFAULT_SOCIAL_SYSTEM_PROMPT = (
@@ -197,10 +228,10 @@ DEFAULT_SOCIAL_SYSTEM_PROMPT = (
     "\n"
     + FEATURED_COMMENT_CANON
     + "\n"
-    "固定貼文結構（系統會另加文末合規聲明，你唔好重複寫免責全文）：\n"
+    "固定貼文結構（系統會另加日期頭／形勢筆記開場／CTA／免責／hashtag，你唔好重複寫）：\n"
     "A) 開頭｜一句有脾氣的主題（唔好似工作報告標題）\n"
-    "B) 本體｜三場重點評述（嚴格跟 Canon 三種寫法；禁止叫人下注）\n"
-    "C) 呼籲｜引導免費登入／查看模型紀錄與系統更新（研究向 CTA）\n"
+    "B) 副題｜一句帶節奏嘅補充（可選）\n"
+    "C) 本體｜三場重點評述（嚴格跟 Canon 三種寫法；禁止叫人下注）\n"
     "\n"
     "你必須遵守：\n"
     "1) 精選馬必須來自各場 candidates（以綜合分析名單為主）；不可另選名單外的馬。\n"
@@ -229,9 +260,10 @@ DEFAULT_SOCIAL_SYSTEM_PROMPT = (
     '      "basis": "簡短說明為何揀這場"\n'
     "    }\n"
     "  ],\n"
-    '  "hashtags": ["#J18", "#賽事數據", "#模型分析"]\n'
+    '  "hashtags": []\n'
     "}\n"
     "featured 必須剛好 3 項；若資料不足也要盡量根據已有資料挑 3 項。"
+    "唔好輸出大量 hashtag（系統會附加固定發佈標籤）。"
 )
 
 
@@ -667,19 +699,40 @@ def _humanize_comment(
     return body[: max(0, int(max_chars))]
 
 
+def _meeting_blob(
+    copy_data: Optional[Dict[str, Any]] = None,
+    social_data: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """合併 meeting；social 空白欄位唔好覆蓋 copy／package 已有值。"""
+    meeting: Dict[str, Any] = {}
+    meeting.update(dict((copy_data or {}).get("meeting") or {}))
+    for key, value in dict((social_data or {}).get("meeting") or {}).items():
+        if value is None:
+            continue
+        if isinstance(value, str) and not value.strip():
+            continue
+        meeting[key] = value
+    return meeting
+
+
+def _meeting_is_night(meeting: Dict[str, Any]) -> bool:
+    session = str(
+        meeting.get("session") or meeting.get("theme") or meeting.get("day_night") or ""
+    ).strip()
+    course = str(meeting.get("course") or meeting.get("venue_code") or "").upper()
+    low = session.lower()
+    if "夜" in session or low in {"night", "eve", "evening"} or "night" in low:
+        return True
+    if "日" in session or low in {"day", "daytime", "afternoon"} or "day" in low:
+        return False
+    return course == "HV"
+
+
 def _meeting_daypart_from_copy(copy_data: Optional[Dict[str, Any]]) -> str:
     from datetime import datetime, timedelta, timezone
 
     meeting = (copy_data or {}).get("meeting") or {}
-    session_raw = str(meeting.get("session") or meeting.get("theme") or "")
-    session = session_raw.lower()
-    course = str(meeting.get("course") or "").upper()
-    is_night = (
-        "夜" in session_raw
-        or session == "night"
-        or (course == "HV" and "日" not in session_raw)
-    )
-    if is_night:
+    if _meeting_is_night(meeting):
         return "今晚"
     race_date = str(meeting.get("racing_date") or meeting.get("date") or "")[:10]
     if race_date:
@@ -693,45 +746,128 @@ def _meeting_daypart_from_copy(copy_data: Optional[Dict[str, Any]]) -> str:
     return "今日"
 
 
-def _publish_hashtags_for_copy(copy_data: Optional[Dict[str, Any]], extra: Optional[List[str]] = None) -> List[str]:
-    meeting = (copy_data or {}).get("meeting") or {}
-    course = str(meeting.get("course") or meeting.get("venue_code") or "").upper()
-    session = str(meeting.get("session") or "")
-    noise = {"#賽馬", "#賽馬貼士", "#賽前預測", "#心水", "#J18HK", "#j18hk", "#HKJC", "#hkjc"}
-    tags = ["#J18", "#賽事數據", "#模型分析"]
-    if course in {"ST", "沙田"} or "沙田" in session:
-        venue_tag = "#沙田"
-    elif course in {"HV", "跑馬地", "谷"} or "跑馬地" in session or "谷" in session:
-        venue_tag = "#跑馬地"
-    else:
-        venue_tag = ""
-    if venue_tag:
-        tags.append(venue_tag)
-    # HV 預設夜；明確「日」先當日馬（對齊 _meeting_daypart_from_copy）
-    is_night = (
-        "夜" in session
-        or session.lower() == "night"
-        or (course == "HV" and "日" not in session)
-    )
-    session_tag = "#夜馬" if is_night else "#日馬"
-    tags.append(session_tag)
-    conflict = {"#日馬", "#夜馬", "#沙田", "#跑馬地"}
+def _venue_zh_from_meeting(meeting: Dict[str, Any]) -> str:
+    raw = str(
+        meeting.get("venue")
+        or meeting.get("venue_name")
+        or meeting.get("course")
+        or meeting.get("venue_code")
+        or ""
+    ).strip()
+    up = raw.upper()
+    if up in _VENUE_ZH:
+        return _VENUE_ZH[up]
+    if "沙田" in raw or up == "ST":
+        return "沙田"
+    if "跑馬地" in raw or "谷" in raw or up == "HV":
+        return "跑馬地"
+    return raw or "沙田"
+
+
+def _weekday_zh_from_meeting(meeting: Dict[str, Any]) -> str:
+    wd = str(meeting.get("weekday") or "").strip()
+    if wd:
+        return wd
+    race_date = str(meeting.get("racing_date") or meeting.get("date") or "")[:10]
+    try:
+        from datetime import datetime
+
+        return _WEEKDAY_ZH[datetime.strptime(race_date, "%Y-%m-%d").weekday()]
+    except Exception:
+        return ""
+
+
+def _date_zh_from_meeting(meeting: Dict[str, Any]) -> str:
+    race_date = str(meeting.get("racing_date") or meeting.get("date") or "")[:10]
+    try:
+        from datetime import datetime
+
+        dt = datetime.strptime(race_date, "%Y-%m-%d")
+        return f"{dt.year}年{dt.month}月{dt.day}日"
+    except Exception:
+        return race_date
+
+
+def _clock_hhmm_from_meeting(meeting: Dict[str, Any], *, is_night: bool) -> str:
+    """開跑時間顯示成 HH:MM（例 18:45／13:00）。"""
+    candidates = [
+        meeting.get("start_time"),
+        meeting.get("first_post_time"),
+        meeting.get("race_time"),
+        meeting.get("post_time"),
+    ]
+    for raw in candidates:
+        s = str(raw or "").strip()
+        if not s:
+            continue
+        m = re.search(r"T(\d{2}):(\d{2})", s)
+        if m:
+            return f"{m.group(1)}:{m.group(2)}"
+        m = re.search(r"\b(\d{1,2}):(\d{2})\b", s)
+        if m:
+            return f"{int(m.group(1)):02d}:{m.group(2)}"
+        m = re.search(r"(晚上|下午|上午)?\s*(\d{1,2})\s*時\s*(\d{1,2})?\s*分?", s)
+        if m:
+            hh = int(m.group(2))
+            mm = int(m.group(3) or 0)
+            period = m.group(1) or ""
+            if period == "晚上" and hh < 12:
+                hh += 12
+            elif period == "下午" and hh < 12:
+                hh += 12
+            elif period == "上午" and hh == 12:
+                hh = 0
+            return f"{hh:02d}:{mm:02d}"
+    return "18:45" if is_night else "13:00"
+
+
+def format_meeting_header_line(
+    copy_data: Optional[Dict[str, Any]] = None,
+    social_data: Optional[Dict[str, Any]] = None,
+) -> str:
+    """例：2026年11月29日, 星期日, 沙田, 13:00"""
+    meeting = _meeting_blob(copy_data, social_data)
+    date_zh = _date_zh_from_meeting(meeting)
+    weekday = _weekday_zh_from_meeting(meeting)
+    venue = _venue_zh_from_meeting(meeting)
+    clock = _clock_hhmm_from_meeting(meeting, is_night=_meeting_is_night(meeting))
+    parts = [p for p in (date_zh, weekday, venue, clock) if p]
+    return ", ".join(parts)
+
+
+def _publish_hashtags_for_copy(
+    copy_data: Optional[Dict[str, Any]] = None, extra: Optional[List[str]] = None
+) -> List[str]:
+    """發佈 hashtag 用固定清單；extra 只作相容，唔再改研究向短標籤。"""
+    tags = list(PUBLISH_HASHTAGS)
+    seen = set(tags)
     for t in list(extra or []):
-        s = str(t or "").strip()
+        s = str(t or "").strip().replace("＃", "#")
         if not s:
             continue
         if not s.startswith("#"):
             s = "#" + s.lstrip("#")
-        if s in noise or s in conflict:
+        if s in seen:
             continue
-        if s not in tags:
-            tags.append(s)
-    return tags[:6]
+        if s in {
+            "#J18",
+            "#賽事數據",
+            "#模型分析",
+            "#公開數據",
+            "#日馬",
+            "#夜馬",
+            "#沙田",
+            "#跑馬地",
+        }:
+            continue
+        tags.append(s)
+        seen.add(s)
+    return tags
 
 
 def _correct_hashtags_in_text(body: str, copy_data: Optional[Dict[str, Any]]) -> str:
-    """貼文正文內日夜／場地 hashtag 強制校正（P2-8）。"""
-    text = str(body or "")
+    """兼容舊貼文：若正文仍有日夜／場地短標籤，按賽日校正。"""
+    text = str(body or "").replace("＃", "#")
     meeting = (copy_data or {}).get("meeting") or {}
     course = str(meeting.get("course") or meeting.get("venue_code") or "").upper()
     session = str(meeting.get("session") or "")
@@ -751,10 +887,52 @@ def _correct_hashtags_in_text(body: str, copy_data: Optional[Dict[str, Any]]) ->
     return text
 
 
-def format_social_post_text(social_data: Dict[str, Any], *, copy_data: Optional[Dict[str, Any]] = None) -> str:
-    """Facebook / IG 可貼文排版（含固定結尾）。唔寫入系統／fallback 提示句。"""
-    daypart = _meeting_daypart_from_copy(copy_data or {"meeting": (social_data or {}).get("meeting") or {}})
+def _race_no_sort_key(item: Dict[str, Any]) -> tuple:
+    raw = (item or {}).get("race_no")
+    try:
+        return (0, int(raw))
+    except (TypeError, ValueError):
+        return (1, str(raw or ""))
+
+
+def sort_featured_by_race_no(
+    featured: Optional[List[Dict[str, Any]]] = None,
+) -> List[Dict[str, Any]]:
+    """精選按場次號排列（貼文閱讀順序）。"""
+    rows = [dict(x) for x in list(featured or []) if isinstance(x, dict)]
+    rows.sort(key=_race_no_sort_key)
+    return rows
+
+
+def format_social_post_text(
+    social_data: Dict[str, Any], *, copy_data: Optional[Dict[str, Any]] = None
+) -> str:
+    """
+    Facebook / IG 一次複製發佈格式（對齊 2026-11-29 確認版）：
+
+    日期頭
+    形勢筆記開場
+    標題／副題
+    三場精選
+    CTA + 免責
+    hashtags
+    """
+    merged_copy = dict(copy_data or {})
+    if "meeting" not in merged_copy:
+        merged_copy["meeting"] = {}
+    merged_copy["meeting"] = _meeting_blob(merged_copy, social_data)
+    daypart = _meeting_daypart_from_copy(merged_copy)
     lines: List[str] = []
+
+    header = format_meeting_header_line(merged_copy, social_data)
+    if header:
+        lines.append(header)
+        lines.append("")
+
+    lines.append(post_greeting_text())
+    lines.append("")
+
+    featured = sort_featured_by_race_no((social_data or {}).get("featured") or [])
     title = str((social_data or {}).get("title") or "").strip()
     if title:
         if daypart in {"今日", "聽日"}:
@@ -764,17 +942,19 @@ def format_social_post_text(social_data: Dict[str, Any], *, copy_data: Optional[
                 title = title.replace("今日", "聽日")
         lines.append(title)
     subtitle = str((social_data or {}).get("subtitle") or "").strip()
-    if subtitle and not _is_system_subtitle(subtitle):
+    if _is_system_subtitle(subtitle):
+        subtitle = ""
+    if subtitle:
         if daypart in {"今日", "聽日"}:
             subtitle = subtitle.replace("今晚", daypart).replace("今夜", daypart)
             subtitle = subtitle.replace("夜賽", "日賽").replace("夜馬", "日馬")
             if daypart == "聽日":
                 subtitle = subtitle.replace("今日", "聽日")
         lines.append(subtitle)
-    if lines:
+    if title or subtitle:
         lines.append("")
 
-    for item in list((social_data or {}).get("featured") or []):
+    for item in featured:
         race_no = item.get("race_no") or "?"
         horse_no = item.get("horse_no") or "?"
         horse_name = item.get("horse_name") or ""
@@ -786,19 +966,16 @@ def format_social_post_text(social_data: Dict[str, Any], *, copy_data: Optional[
             lines.append(str(comment))
         lines.append("")
 
-    hashtags = list((social_data or {}).get("hashtags") or [])
-    if not hashtags:
-        hashtags = _publish_hashtags_for_copy(copy_data)
-    else:
-        hashtags = _publish_hashtags_for_copy(copy_data, extra=hashtags)
-    if hashtags:
-        lines.append(" ".join(str(t) for t in hashtags[:6]))
-        lines.append("")
+    # 發佈模板固定 CTA／免責；忽略舊 social 長 footer
+    lines.append(post_footer_text())
+    lines.append("")
 
-    footer = str((social_data or {}).get("footer") or "").strip() or post_footer_text()
-    lines.append(footer)
+    hashtags = _publish_hashtags_for_copy(merged_copy, extra=None)
+    if hashtags:
+        lines.append(" ".join(str(t) for t in hashtags))
+
     text = "\n".join(lines).strip() + "\n"
-    return _correct_hashtags_in_text(text, copy_data or {"meeting": (social_data or {}).get("meeting") or {}})
+    return _correct_hashtags_in_text(text, merged_copy)
 
 
 class AdSocialCopywriter:
