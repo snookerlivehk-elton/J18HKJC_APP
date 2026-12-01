@@ -26,7 +26,10 @@ from ad_poster import default_output_dir, load_copy_json
 POST_RACE_COPY_FILE = "post_race_social_copy.json"
 PROMO_HITS_FILE = "promo_hits.json"
 
-DEFAULT_AD_TONE = (os.getenv("AD_SOCIAL_TONE") or DEFAULT_TONE).strip() or DEFAULT_TONE
+# Canon 定稿用高互動名嘴聲線；若只設咗 professional，仍回落 DEFAULT_TONE（high_interaction）
+# 除非明確 AD_SOCIAL_TONE=high_interaction|passionate|professional
+_raw_ad_tone = (os.getenv("AD_SOCIAL_TONE") or "").strip()
+DEFAULT_AD_TONE = _raw_ad_tone or DEFAULT_TONE
 
 
 def _utcnow_iso() -> str:

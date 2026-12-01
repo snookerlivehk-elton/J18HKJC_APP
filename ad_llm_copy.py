@@ -23,24 +23,27 @@ SOCIAL_COPY_FILE = "social_copy.json"
 
 # 文案生成器版本：改 prompt／去雷同邏輯時要遞增。
 # meeting_tick 發現 archive 嘅 gen_version 唔同就會自動 force 重產，唔使人手撳掣。
-# paddock.6＝2026-11-29 已確認可用嘅「三場唔齊」定稿聲線（見 FEATURED_COMMENT_CANON）。
+# paddock.6＝2026-11-29 人工確認可用；paddock.7＝禁止「死點：／判斷：」表頭標籤＋預設高互動聲線。
 SOCIAL_COPY_GEN_VERSION = (
-    os.getenv("AD_SOCIAL_GEN_VERSION") or "2026-11-29.paddock.6"
-).strip() or "2026-11-29.paddock.6"
+    os.getenv("AD_SOCIAL_GEN_VERSION") or "2026-11-29.paddock.7"
+).strip() or "2026-11-29.paddock.7"
 
 # ---------------------------------------------------------------------------
 # 精選評述定稿規則（Canon）——以後出稿一律跟呢套；改規則先改呢度再遞增 gen_version。
 # 來源：2026-11-29 ST 人工確認「短打／對比／先判斷」版本不錯。
+# 預設語氣：high_interaction（名嘴互動版）；唔好用 professional 冷摘要腔頂替。
 # ---------------------------------------------------------------------------
 FEATURED_COMMENT_CANON = """【精選評述 Canon｜以後按呢套出】
 聲線：本地名嘴練馬師即場拆局——簡練、趣味、篤定、客觀；要似真人，唔似模板／AI 摘要。
+預設語氣：高互動型（high_interaction）。
 
-三場必須分三種寫法（結構故意唔齊）：
+三場必須分三種寫法（結構故意唔齊；係寫法，唔係要寫出標籤字）：
 1) 短打：只拎 1 個死點，兩句內收功，明顯短過其餘兩場。
 2) 前後對比：前回…之後／今次…對撞，重點在轉折，唔好報米數流水帳。
 3) 先判斷後補事：第一句先講判斷，再補 1–2 個近績事實撑住。
 
 硬禁：
+- 正文出現結構表頭：「死點：」「判斷：」「短打：」「對比：」「角度：」——三種寫法要自然做，唔好標出來
 - 三場都以「近績／近績：」開場（系統亦唔准再強加「近績：」前綴）
 - 「XX先講：／走位先睇：」標籤開場；罐頭收尾口號
 - 三場同一骨架：場景鈎子＋馬名＋日期＋米數流水帳＋「數據上／統計上／就唔同晒」收尾
@@ -368,6 +371,10 @@ _PAST_FORM_PREFIX_RE = re.compile(r"^(近績|上仗|往績|過往|歷史|上回|
 _GENERIC_CHALLENGE_TAIL = "值得留意其是否能夠挑戰領放馬"
 # 舊邏輯強加嘅「近績：」開場——一律剝走
 _FORCED_JINJI_OPEN_RE = re.compile(r"^近績[：:]\s*")
+# LLM 常把 Canon 三種寫法寫成表頭——一律剝走
+_STRUCTURE_LABEL_OPEN_RE = re.compile(
+    r"^(死點|判斷|短打|對比|前後對比|先判斷|角度|觀察角度|步速|走位|恢復|路程)[：:]\s*"
+)
 
 
 def _needs_prerace_form_frame(text: str) -> bool:
@@ -424,6 +431,7 @@ def _apply_angle_ending(comment: str, angle_label: str) -> str:
     del angle_label  # 角度只作分配標籤，唔再寫進正文
     s = str(comment or "").strip()
     s = _FORCED_JINJI_OPEN_RE.sub("", s)
+    s = _STRUCTURE_LABEL_OPEN_RE.sub("", s)
     s = _ANGLE_OPENER_RE.sub("", s)
     s = _AI_FILLER_RE.sub("", s)
     s = _ANGLE_TAIL_RE.sub("", s).rstrip("，,；;。.!！ ")

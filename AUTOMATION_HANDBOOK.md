@@ -516,7 +516,7 @@ python meeting_tick.py --date YYYY-MM-DD --course ST --dry-run --json
 
 #### 精選評述 Canon（以後按呢套出｜`ad_llm_copy.FEATURED_COMMENT_CANON`）
 
-2026-11-29 確認可用嘅定稿聲線（`gen_version` 基線 `2026-11-29.paddock.6`）：
+2026-11-29 確認可用嘅定稿聲線（`gen_version` 基線 `2026-11-29.paddock.7`；預設語氣 `high_interaction`）：
 
 | 場次角色 | 寫法 | 要求 |
 |---|---|---|
@@ -524,8 +524,10 @@ python meeting_tick.py --date YYYY-MM-DD --course ST --dry-run --json
 | 前後對比 | 前回…之後／今次… | 重點在轉折，唔報米數流水帳 |
 | 先判斷後補事 | 第一句判斷，再 1–2 個事實 | 判斷先行，事實撑住 |
 
-硬禁：三場都以「近績：」開場；標籤式「XX先講：」；鈎子＋日期＋全程重述＋「數據上／統計上」收尾；貼士／心水用語。  
-改規則：先改 `FEATURED_COMMENT_CANON`／system prompt，再遞增 `SOCIAL_COPY_GEN_VERSION`（tick 會因版本落後自動重產）。
+硬禁：正文寫出「死點：／判斷：／短打：」表頭；三場都以「近績：」開場；標籤式「XX先講：」；鈎子＋日期＋全程重述＋「數據上／統計上」收尾；貼士／心水用語。  
+版式仍係：標題 → 副題 → `第X場｜號 名` → 評述 → hashtag → 固定頁腳（唔好改骨架）。  
+改規則：先改 `FEATURED_COMMENT_CANON`／system prompt，再遞增 `SOCIAL_COPY_GEN_VERSION`（tick 會因版本落後自動重產）。  
+阿里雲建議 `AD_SOCIAL_TONE=high_interaction`（唔好用 professional 冷摘要頂替 Canon）。
 
 目標檔案（現有）：
 
