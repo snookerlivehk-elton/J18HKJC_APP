@@ -105,6 +105,10 @@ class RacedayEmbedApiTest(unittest.TestCase):
         self.assertIn('data-nav="colSort"', r.text)
         self.assertIn('data-nav="help"', r.text)
         self.assertIn('data-nav="login"', r.text)
+        self.assertIn('id="menuAuthBtn"', r.text)
+        self.assertIn("個人信息", r.text)
+        self.assertIn('href = "profile.html"', r.text)
+        self.assertIn("j18-auth-user-v1", r.text)
         self.assertIn('href = "auth.html"', r.text)
         self.assertIn("使用說明", r.text)
         self.assertIn('window.location.href = "help.html"', r.text)
@@ -1300,6 +1304,19 @@ class RacedayEmbedApiTest(unittest.TestCase):
         self.assertIn('id="codeRow" hidden', text)
         self.assertIn(".code-row .field {\n      flex: 1 1 0;\n      min-width: 0;", text)
         self.assertIn("max-width: 46%;", text)
+        self.assertIn("racecard.html", text)
+        self.assertIn("46604429", text)
+        self.assertIn("wwww5678", text)
+        self.assertIn("j18-auth-user-v1", text)
+
+    def test_racecard_profile_page(self):
+        from pathlib import Path
+
+        path = Path(__file__).resolve().parents[1] / "static" / "racecard_profile.html"
+        self.assertTrue(path.is_file())
+        text = path.read_text(encoding="utf-8")
+        self.assertIn("個人信息", text)
+        self.assertIn("<main></main>", text)
         self.assertIn("racecard.html", text)
 
 

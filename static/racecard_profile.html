@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="utf-8" />
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("j18-racecard-theme");
+        if (t === "dark") document.documentElement.setAttribute("data-theme", "dark");
+      } catch (e) {}
+    })();
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>個人信息 · J18</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --nav-2: #334b6b;
+      --page: #eef1f5;
+      --text: #2c3340;
+      --font: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    }
+    html[data-theme="dark"] {
+      --nav-2: #2a3d58;
+      --page: #151a21;
+      --text: #e8eef6;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--page);
+      color: var(--text);
+      font-family: var(--font);
+      -webkit-font-smoothing: antialiased;
+    }
+    .top {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 56px;
+      padding: 8px 10px;
+      padding-top: max(8px, env(safe-area-inset-top, 0px));
+      background: linear-gradient(180deg, #4a6a90 0%, var(--nav-2) 100%);
+      color: #fff;
+      box-shadow: 0 2px 10px rgba(30, 42, 58, .18);
+    }
+    html[data-theme="dark"] .top {
+      background: linear-gradient(180deg, #3d5574 0%, #24344a 100%);
+    }
+    .back {
+      position: absolute;
+      left: 8px;
+      top: max(8px, env(safe-area-inset-top, 0px));
+      display: inline-flex;
+      align-items: center;
+      gap: 1px;
+      height: 36px;
+      margin: 0;
+      padding: 0 8px 0 2px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: #fff;
+      font: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .back-mark { font-size: 22px; line-height: 1; }
+    .back:active { opacity: .7; }
+    .title {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: .04em;
+    }
+    main { min-height: 40vh; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <button type="button" class="back" id="profileBack" aria-label="返回排位"><span class="back-mark" aria-hidden="true">‹</span><span>返回</span></button>
+    <h1 class="title">個人信息</h1>
+  </header>
+  <main></main>
+  <script>
+    document.getElementById("profileBack").addEventListener("click", function (ev) {
+      ev.preventDefault();
+      try {
+        if (window.history.length > 1 && document.referrer) {
+          window.history.back();
+          return;
+        }
+      } catch (e) {}
+      window.location.href = "racecard.html";
+    });
+  </script>
+</body>
+</html>

@@ -619,11 +619,18 @@
         return;
       }
       if (method === "password") {
-        if (!String($("password").value || "")) {
+        var pass = String($("password").value || "");
+        if (!pass) {
           setMsg("請輸入密碼");
           return;
         }
-        setMsg("登入服務尚未接通", false);
+        var account = String($("account").value || "").trim();
+        if (account === "46604429" && pass === "wwww5678") {
+          try { localStorage.setItem("j18-auth-user-v1", account); } catch (e) {}
+          window.location.href = "racecard.html";
+          return;
+        }
+        setMsg("帳號或密碼不正確");
         return;
       }
       var code = String($("code").value || "").trim();

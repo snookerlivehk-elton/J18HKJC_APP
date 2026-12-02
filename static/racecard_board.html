@@ -6641,7 +6641,7 @@
           <button type="button" class="zoom-reset" data-zoom-step="0" aria-label="復原為預設大小">復原</button>
         </div>
         <div class="sep" role="separator"></div>
-        <button type="button" role="menuitem" data-nav="login">登入</button>
+        <button type="button" role="menuitem" data-nav="login" id="menuAuthBtn">登入</button>
       </div>
     </div>
   </header>
@@ -13854,6 +13854,20 @@
       function isOpen() {
         return btn.getAttribute("aria-expanded") === "true";
       }
+      function paintMenuAuth() {
+        const item = document.getElementById("menuAuthBtn");
+        if (!item) return;
+        let user = "";
+        try { user = localStorage.getItem("j18-auth-user-v1") || ""; } catch (e) {}
+        if (user) {
+          item.textContent = "個人信息";
+          item.setAttribute("data-nav", "profile");
+        } else {
+          item.textContent = "登入";
+          item.setAttribute("data-nav", "login");
+        }
+      }
+      paintMenuAuth();
       btn.addEventListener("click", function (ev) {
         ev.preventDefault();
         ev.stopPropagation();
@@ -13886,6 +13900,8 @@
           window.location.href = "help.html";
         } else if (act === "login") {
           window.location.href = "auth.html";
+        } else if (act === "profile") {
+          window.location.href = "profile.html";
         } else if (act === "service") {
           const anno = document.querySelector(".anno");
           if (anno && typeof anno.scrollIntoView === "function") {
