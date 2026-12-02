@@ -110,6 +110,9 @@ class RacedayEmbedApiTest(unittest.TestCase):
         self.assertIn('href = "profile.html"', r.text)
         self.assertIn("j18-auth-user-v1", r.text)
         self.assertIn('href = "auth.html"', r.text)
+        self.assertIn('id="deskPane"', r.text)
+        self.assertIn("min-width: 768px", r.text)
+        self.assertIn("applyDeskLayout", r.text)
         self.assertIn("使用說明", r.text)
         self.assertIn('window.location.href = "help.html"', r.text)
         self.assertIn("馬匹數據排序", r.text)
@@ -1308,6 +1311,7 @@ class RacedayEmbedApiTest(unittest.TestCase):
         self.assertIn("46604429", text)
         self.assertIn("wwww5678", text)
         self.assertIn("j18-auth-user-v1", text)
+        self.assertIn("min-width: 768px", text)
 
     def test_racecard_profile_page(self):
         from pathlib import Path

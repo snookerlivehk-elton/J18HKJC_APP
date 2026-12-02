@@ -7,6 +7,9 @@
       try {
         var t = localStorage.getItem("j18-racecard-theme");
         if (t === "dark") document.documentElement.setAttribute("data-theme", "dark");
+        if (window.matchMedia("(min-width: 768px)").matches) {
+          document.documentElement.classList.add("is-desk");
+        }
       } catch (e) {}
     })();
   </script>
@@ -1340,12 +1343,67 @@
     }
 
     /* 表格區殼：表體 + 馬匹詳情彈層同尺寸 */
+    .desk-row {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .desk-pane { display: none; }
     .board-shell {
       flex: 1 1 auto;
       min-height: 0;
       position: relative;
       display: flex;
       flex-direction: column;
+    }
+    /* 寬於手機：工作區最多 1200，左欄保持 430，右欄最多 520 */
+    @media (min-width: 768px) {
+      body { max-width: 1200px; }
+      .desk-row {
+        flex-direction: row;
+        align-items: stretch;
+        background: var(--page);
+      }
+      .board-shell {
+        flex: 0 0 430px;
+        width: 430px;
+        max-width: 430px;
+      }
+      .desk-pane {
+        display: block;
+        position: relative;
+        flex: 1 1 auto;
+        min-width: 0;
+        max-width: 520px;
+        min-height: 0;
+        background: var(--page);
+        border-left: 1px solid rgba(45, 62, 80, .12);
+        overflow: hidden;
+      }
+    }
+    html.is-desk .desk-pane > .horse-sheet,
+    html.is-desk .desk-pane > .water-sheet,
+    html.is-desk .desk-pane > .speed-map-sheet,
+    html.is-desk .desk-pane > .cal-overlay {
+      position: absolute;
+      left: 0 !important;
+      right: 0 !important;
+      bottom: 0;
+      top: 0 !important;
+      width: auto !important;
+      height: auto !important;
+      max-height: none !important;
+    }
+    html.is-desk .desk-pane > .cal-overlay {
+      background: var(--page);
+      padding: 12px;
+      align-items: flex-start;
+      justify-content: flex-start;
+    }
+    html.is-desk .desk-pane > .cal-overlay .cal-sheet {
+      width: 100%;
+      max-width: 520px;
     }
     /* 縱向：board-wrap；橫向馬匹：board-x；連贏／走位圖在 board-x 外，左右滑互不干擾 */
     .board-wrap {
@@ -6775,6 +6833,7 @@
     </div>
   </div>
 
+  <div class="desk-row">
   <div class="board-shell">
     <div class="board-wrap" id="board">
       <div class="anno" role="region" aria-label="公告">
@@ -6894,6 +6953,8 @@
       </div>
       <div class="horse-sheet-body" id="horseSheetBody"></div>
     </div>
+  </div>
+  <aside class="desk-pane" id="deskPane" aria-label="詳情"></aside>
   </div>
 
   <script>
@@ -14028,6 +14089,44 @@
       fitQinTableWidths();
       syncHeadScrollLeft();
     });
+    var deskModeOn = null;
+    var deskMq = window.matchMedia("(min-width: 768px)");
+    function applyDeskLayout() {
+      var desk = !!(deskMq && deskMq.matches);
+      document.documentElement.classList.toggle("is-desk", desk);
+      if (desk === deskModeOn) return;
+      deskModeOn = desk;
+      var pane = document.getElementById("deskPane");
+      var shell = document.querySelector(".board-shell");
+      var row = document.querySelector(".desk-row");
+      if (!pane || !shell || !row) return;
+      var sheetIds = ["waterSheet", "speedMapSheet", "horseSheet"];
+      if (desk) {
+        sheetIds.forEach(function (id) {
+          var node = document.getElementById(id);
+          if (node) pane.appendChild(node);
+        });
+        document.querySelectorAll(".cal-overlay").forEach(function (node) {
+          pane.appendChild(node);
+        });
+      } else {
+        sheetIds.forEach(function (id) {
+          var node = document.getElementById(id);
+          if (node) shell.appendChild(node);
+        });
+        document.querySelectorAll(".cal-overlay").forEach(function (node) {
+          document.body.insertBefore(node, row);
+        });
+      }
+      requestAnimationFrame(function () {
+        if (typeof syncWaterSheetTop === "function") syncWaterSheetTop();
+        if (typeof syncSpeedMapSheetTop === "function") syncSpeedMapSheetTop();
+        if (typeof syncOpenBoardOverlaysTop === "function") syncOpenBoardOverlaysTop();
+      });
+    }
+    if (deskMq.addEventListener) deskMq.addEventListener("change", applyDeskLayout);
+    else if (deskMq.addListener) deskMq.addListener(applyDeskLayout);
+    applyDeskLayout();
   })();
   </script>
 </body>
