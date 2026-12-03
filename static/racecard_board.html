@@ -23,7 +23,6 @@
     })();
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
-  <meta name="theme-color" content="#4a6a90" />
   <meta name="robots" content="noindex" />
   <title>排位 · J18</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -11133,71 +11132,12 @@
       scrub.setAttribute("aria-valuetext", pt.lab + (pt.minsBefore > 0 ? (" 距開跑" + pt.minsBefore + "分") : " 開跑"));
       syncInsightStickyHeight();
     }
-    /* 地址欄後面那塊：平時與頁頭同藍。時間條到達 0' 時紅藍呼吸 5 次，再停回藍。 */
-    const THEME_BLUE = "#4a6a90";
-    const THEME_RED = "#e74c3c";
-    const THEME_PULSE_COUNT = 5;
-    const THEME_PULSE_MS = 800;
-    let themePulseRaf = 0;
-    function themeColorMeta() {
-      let meta = document.querySelector('meta[name="theme-color"]');
-      if (!meta) {
-        meta = document.createElement("meta");
-        meta.setAttribute("name", "theme-color");
-        document.head.appendChild(meta);
-      }
-      return meta;
-    }
-    function setThemeColor(hex) {
-      themeColorMeta().setAttribute("content", hex);
-    }
-    function themeHexToRgb(hex) {
-      const n = parseInt(String(hex).slice(1), 16);
-      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-    }
-    function themeRgbToHex(r, g, b) {
-      return "#" + [r, g, b].map(function (v) {
-        return Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0");
-      }).join("");
-    }
-    function stopThemePulse() {
-      if (themePulseRaf) cancelAnimationFrame(themePulseRaf);
-      themePulseRaf = 0;
-      setThemeColor(THEME_BLUE);
-    }
-    function pulseBrowserChrome() {
-      stopThemePulse();
-      const from = themeHexToRgb(THEME_BLUE);
-      const to = themeHexToRgb(THEME_RED);
-      const dur = THEME_PULSE_MS * THEME_PULSE_COUNT;
-      const t0 = performance.now();
-      function frame(now) {
-        const t = now - t0;
-        if (t >= dur) {
-          themePulseRaf = 0;
-          setThemeColor(THEME_BLUE);
-          return;
-        }
-        const mix = Math.max(0, Math.sin((t / THEME_PULSE_MS) * Math.PI));
-        setThemeColor(themeRgbToHex(
-          from[0] + (to[0] - from[0]) * mix,
-          from[1] + (to[1] - from[1]) * mix,
-          from[2] + (to[2] - from[2]) * mix
-        ));
-        themePulseRaf = requestAnimationFrame(frame);
-      }
-      themePulseRaf = requestAnimationFrame(frame);
-    }
     function setScrubIndex(idx) {
       if (!scrubPoints.length) return;
       const next = Math.max(0, Math.min(scrubPoints.length - 1, Math.round(idx)));
-      const prev = scrubPointIdx;
       scrubPointIdx = next;
       renderTimeScrub();
       renderCapsuleBodies();
-      const arrivedZero = scrubPoints[next] && scrubPoints[next].minsBefore === 0 && prev !== next;
-      if (arrivedZero) pulseBrowserChrome();
-      else if (themePulseRaf && !(scrubPoints[next] && scrubPoints[next].minsBefore === 0)) stopThemePulse();
     }
     function scrubIndexFromClientX(clientX) {
       const wrap = document.getElementById("timeScrubTrackWrap");
@@ -14453,11 +14393,6 @@
           }
         } else if (act === "demoOddsTick") {
           simulateOddsTickRefresh();
-          /* 驗收：把時間條送到 0'，地址欄後面紅藍呼吸 5 次再回藍。已在 0' 則直接再閃一輪。 */
-          if (!scrubPoints.length) renderTimeScrub();
-          const zeroAt = scrubPoints.findIndex(function (p) { return p.minsBefore === 0; });
-          if (zeroAt >= 0 && scrubPointIdx !== zeroAt) setScrubIndex(zeroAt);
-          else pulseBrowserChrome();
         }
       });
       /* 點擊菜單外任意位置（含水位彈窗）立即收回；capture 以免被 stopPropagation 擋住 */
