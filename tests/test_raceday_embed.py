@@ -1033,6 +1033,7 @@ class RacedayEmbedApiTest(unittest.TestCase):
         self.assertIn('colspan="2"', r.text)
         self.assertNotIn("連/指", r.text)
         self.assertIn("上三角", r.text)
+        self.assertIn(".qin-legend-main .qin-legend-row {\n      display: contents;", r.text)
         self.assertIn("下三角", r.text)
         self.assertIn("idx-cell", r.text)
         self.assertIn(".qin-tbl .qin-c.idx-cell.idx-r", r.text)

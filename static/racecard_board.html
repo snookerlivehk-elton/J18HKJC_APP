@@ -5220,9 +5220,20 @@
       line-height: 1.55;
     }
     .qin-legend-main {
-      /* 右側預留開關寬＋右緣＋間隙，避免圖例換行 */
+      /* 右側預留開關寬＋右緣＋間隙，避免圖例換行。
+         兩行放進同一組列，紅／綠／啡色塊上下對齊。 */
+      display: grid;
+      grid-template-columns: max-content max-content max-content max-content max-content;
+      column-gap: 6px;
+      row-gap: 4px;
+      align-items: center;
+      justify-content: start;
       padding-right: 76px;
       box-sizing: border-box;
+    }
+    .qin-legend-main .qin-legend-row {
+      display: contents;
+      margin-bottom: 0;
     }
     .qin-legend-actions {
       position: absolute;
