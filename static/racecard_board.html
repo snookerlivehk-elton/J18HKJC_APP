@@ -1389,9 +1389,9 @@
       display: flex;
       flex-direction: column;
     }
-    /* 寬於手機：左右各最多 782（兩個膠囊同時展開的寬度），中間留 16px */
+    /* 寬於手機：左右各最多 782（兩個膠囊同時展開的寬度），中間留 8px */
     @media (min-width: 768px) {
-      body { max-width: 1580px; }
+      body { max-width: 1572px; }
       .desk-row {
         flex-direction: row;
         align-items: stretch;
@@ -1412,7 +1412,7 @@
         min-width: 0;
         max-width: 782px;
         min-height: 0;
-        margin-left: 16px;
+        margin-left: 8px;
         background: transparent;
         overflow: hidden;
       }
