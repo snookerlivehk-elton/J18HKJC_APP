@@ -1524,6 +1524,15 @@
       flex: 1 1 auto;
       min-width: 0;
     }
+    /* 右欄彈層把左欄擠窄時，馬匹橫滑容器跟著左欄變窄，列寬不縮。
+       裝得下的列留在容器裡，裝不下的左右滑出來。 */
+    html.is-desk .board-horses,
+    html.is-desk .board-x {
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
+    }
     /* 底部走位圖在左欄內鋪滿，不再橫滑 */
     html.is-desk .board-speed-map-body {
       overflow-x: hidden;
@@ -11624,34 +11633,6 @@
           }
         }
       });
-      fitDeskHorseTable();
-    }
-    /* 右欄彈層把左欄擠窄時，滑動列按「滿寬 782 時能看見的那一段」縮小，
-       跟時間條一樣留在左欄裡，不再伸到彈層底下。 */
-    function fitDeskHorseTable() {
-      const pane = document.getElementById("deskPane");
-      const bx = document.getElementById("boardX");
-      const main = document.getElementById("boardMain");
-      if (!pane || !bx || !main) return;
-      if (!document.documentElement.classList.contains("is-desk") || pane.classList.contains("is-idle")) return;
-      const row = bx.querySelector(".hrow");
-      if (!row) return;
-      const lock = row.querySelector(".lock-cluster");
-      const lockW = lock ? lock.offsetWidth : 0;
-      const zoom = parseFloat(getComputedStyle(main).zoom) || 1;
-      const design = (782 / zoom) - lockW;
-      const target = bx.clientWidth - lockW;
-      if (!(design > 40) || !(target > 40) || target >= design - 1) return;
-      const scale = target / design;
-      main.querySelectorAll(".hrow").forEach(function (r) {
-        r.querySelectorAll(".scroll-col").forEach(function (cell) {
-          const w = parseFloat(cell.style.width);
-          if (!w) return;
-          const nw = Math.max(1, Math.round(w * scale));
-          cell.style.width = nw + "px";
-          cell.style.flex = "0 0 " + nw + "px";
-        });
-      });
     }
 
     const HORSE_SHEET_NOTE_STORE = "j18-horse-race-notes-v1";
@@ -14323,7 +14304,6 @@
         qinBoardFitRaf = requestAnimationFrame(function () {
           qinBoardFitRaf = 0;
           fitQinTableWidths();
-          fitScrollColWidths();
         });
       });
       qinBoardFitObserver.observe(el.board);
