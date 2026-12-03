@@ -1457,15 +1457,25 @@
         overflow: hidden;
       }
       html.is-desk .desk-qin .qin-block {
-        flex: 1 1 auto;
+        flex: 1 1 0;
         min-height: 0;
         display: flex;
         flex-direction: column;
+        overflow: hidden;
       }
+      /* 預設不滾。20 匹及以上才左右上下拉；15–19 只橫拉。 */
       html.is-desk .desk-qin .qin-x {
-        flex: 1 1 auto;
+        flex: 1 1 0;
         min-height: 0;
         max-height: none !important;
+        overflow: hidden;
+      }
+      html.is-desk .desk-qin .qin-x.is-qin-pan {
+        overflow: auto;
+      }
+      html.is-desk .desk-qin .qin-x.is-qin-xonly {
+        overflow-x: auto;
+        overflow-y: hidden;
       }
       html.is-desk .desk-qin .qin-legend {
         flex: 0 0 auto;
@@ -5016,7 +5026,7 @@
       text-align: center;
       vertical-align: middle;
       padding: 0;
-      height: var(--qin-cell);
+      height: var(--qin-row-h, var(--qin-cell));
       min-width: var(--qin-cell);
       width: var(--qin-cell);
       font-weight: 400;
@@ -5136,7 +5146,7 @@
       align-items: stretch;
       width: 100%;
       height: 100%;
-      min-height: var(--qin-cell);
+      min-height: var(--qin-row-h, var(--qin-cell));
     }
     .qin-idx-txt {
       flex: 2 1 0;
@@ -12583,7 +12593,7 @@
         .filter(function (r) { return numOrNull(r.no) != null; })
         .slice()
         .sort(function (a, b) { return a.no - b.no; });
-      if (runners.length > QIN_MAX_N) runners = runners.slice(0, QIN_MAX_N);
+      /* 超過 20 匹也畫出來。電腦版格子停在 14 匹那一檔，多出來的靠拉動。 */
       const nos = runners.map(function (r) { return r.no; });
       const byNo = {};
       const scratch = {};
@@ -12977,14 +12987,18 @@
         if (!tbl) return;
         const n = Number(tbl.getAttribute("data-n") || 0);
         if (n < 2) return;
+        if (panel.closest(".desk-qin")) {
+          fitDeskQinPanel(panel, tbl, qinX, n);
+          return;
+        }
         const colCount = n + 1; /* 首列馬號 + n 匹 */
-        const onDesk = !!panel.closest(".desk-qin");
         const raw = panel.clientWidth;
         if (raw < 40) return;
-        const avail = onDesk ? Math.floor(raw) : Math.max(raw, 200);
+        const avail = Math.max(raw, 200);
         if (panel.dataset.qinAvail === String(avail) && panel.dataset.qinN === String(n)) return;
         panel.dataset.qinAvail = String(avail);
         panel.dataset.qinN = String(n);
+        panel.style.removeProperty("--qin-row-h");
         let cell;
         let total;
         if (n <= QIN_FIT_N) {
@@ -12999,17 +13013,94 @@
         panel.style.setProperty("--qin-cell", cell + "px");
         tbl.style.width = total + "px";
         tbl.style.minWidth = total + "px";
+        tbl.style.height = "";
         const fs = cell >= 28 ? 12 : cell >= 24 ? 11 : 10;
         tbl.style.fontSize = fs + "px";
         if (qinX) {
-          if (onDesk) {
-            qinX.style.maxHeight = "none";
-          } else {
-            /* 約鎖 14 列可視高度，超出（如 20 匹）在格內豎滑，首行 sticky 才會生效 */
-            const rowsVisible = Math.min(n, QIN_FIT_N);
-            qinX.style.maxHeight = (cell * (rowsVisible + 1) + 2) + "px";
+          /* 約鎖 14 列可視高度，超出（如 20 匹）在格內豎滑，首行 sticky 才會生效 */
+          const rowsVisible = Math.min(n, QIN_FIT_N);
+          qinX.style.maxHeight = (cell * (rowsVisible + 1) + 2) + "px";
+        }
+    }
+    /* 電腦右欄：12/13/14 匹鋪滿；20 匹及以上按 14 匹格子，左右上下拉動；其餘不上下拉。 */
+    function fitDeskQinPanel(panel, tbl, qinX, n) {
+        if (!qinX) return;
+        const horses = Number(tbl.getAttribute("data-qin-horses") || 0);
+        const colCount = n + 1;
+        const rowCount = n + 1;
+        qinX.classList.toggle("is-qin-pan", horses >= 20);
+        qinX.classList.toggle("is-qin-xonly", horses > QIN_FIT_N && horses < 20);
+        const availW = Math.floor(qinX.clientWidth);
+        const availH = Math.floor(qinX.clientHeight);
+        if (availW < 40 || availH < 40) {
+          if (panel.dataset.qinWait !== "1") {
+            panel.dataset.qinWait = "1";
+            requestAnimationFrame(function () {
+              panel.dataset.qinWait = "";
+              fitDeskQinPanel(panel, tbl, qinX, n);
+            });
+          }
+          return;
+        }
+        const key = horses + ":" + n + ":" + availW + "x" + availH;
+        if (panel.dataset.qinFit === key) return;
+        const prev = (panel.dataset.qinFit || "").split(":");
+        const prevBox = (prev[2] || "").split("x");
+        if (prev[0] === String(horses) && prev[1] === String(n) &&
+            Math.abs(Number(prevBox[0]) - availW) < 24 &&
+            Math.abs(Number(prevBox[1]) - availH) < 24) return;
+        panel.dataset.qinFit = key;
+        let cellW;
+        let cellH;
+        let totalW;
+        let totalH;
+        if (horses >= 12 && horses <= 14) {
+          cellW = availW / colCount;
+          cellH = availH / rowCount;
+          totalW = availW;
+          totalH = availH;
+        } else if (horses >= 20) {
+          cellW = Math.max(1, Math.floor(availW / (QIN_FIT_N + 1)));
+          cellH = cellW;
+          totalW = cellW * colCount;
+          totalH = cellH * rowCount;
+        } else if (horses > QIN_FIT_N) {
+          cellW = Math.max(1, Math.floor(availW / (QIN_FIT_N + 1)));
+          cellH = availH / rowCount;
+          totalW = cellW * colCount;
+          totalH = availH;
+        } else {
+          cellW = availW / colCount;
+          cellH = Math.min(cellW, availH / rowCount);
+          totalW = availW;
+          totalH = cellH * rowCount;
+        }
+        panel.style.setProperty("--qin-title-w", cellW + "px");
+        panel.style.setProperty("--qin-cell", cellW + "px");
+        panel.style.setProperty("--qin-row-h", cellH + "px");
+        tbl.style.width = totalW + "px";
+        tbl.style.minWidth = totalW + "px";
+        tbl.style.height = totalH + "px";
+        /* 邊線會讓表比視口高出幾像素。不滿 20 匹時收回去，避免最後一行被裁、也避免冒出豎向滾動。 */
+        if (horses < 20) {
+          const extraH = tbl.offsetHeight - availH;
+          const extraW = tbl.offsetWidth - availW;
+          if (extraH > 0) {
+            cellH = Math.max(1, cellH - extraH / rowCount);
+            panel.style.setProperty("--qin-row-h", cellH + "px");
+            totalH = horses >= 12 && horses <= 14 ? availH : cellH * rowCount;
+            tbl.style.height = totalH + "px";
+          }
+          if (extraW > 0 && horses <= QIN_FIT_N) {
+            cellW = Math.max(1, cellW - extraW / colCount);
+            panel.style.setProperty("--qin-title-w", cellW + "px");
+            panel.style.setProperty("--qin-cell", cellW + "px");
+            tbl.style.width = availW + "px";
+            tbl.style.minWidth = availW + "px";
           }
         }
+        const edge = Math.min(cellW, cellH);
+        tbl.style.fontSize = (edge >= 28 ? 12 : edge >= 24 ? 11 : 10) + "px";
     }
     /* 輕點連贏格：同座標賠率／指數雙邊高亮提醒 */
     let qinFocusKey = "";
