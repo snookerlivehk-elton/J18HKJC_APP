@@ -427,16 +427,18 @@ class ApiAuthSmokeTest(unittest.TestCase):
         self.assertIn("disk_count", body.get("store") or {})
         self.assertIn("db_ok", body.get("store") or {})
 
-    def test_publish_hashtags_drop_conflicting_session(self):
+    def test_publish_hashtags_use_fixed_publish_list(self):
         from ad_package import _publish_hashtags
 
         tags = _publish_hashtags(
             {"venue_code": "HV", "session": "夜"},
             extra=["#日馬", "#香港賽馬"],
         )
-        self.assertIn("#夜馬", tags)
-        self.assertNotIn("#日馬", tags)
         self.assertIn("#香港賽馬", tags)
+        self.assertIn("#HorseRacingTips", tags)
+        self.assertNotIn("#日馬", tags)
+        self.assertNotIn("#夜馬", tags)
+        self.assertNotIn("#J18", tags)
     def test_latest_requires_key(self):
         from fastapi.testclient import TestClient
 
@@ -739,10 +741,13 @@ class RemotePushAndCopySanitizeTest(unittest.TestCase):
         self.assertNotIn("能量", cleaned)
         self.assertNotIn("1W1W", cleaned)
         tags = _publish_hashtags(meeting, extra=["#extra", "#賽馬", "#J18HK", "#foo"])
-        self.assertLessEqual(len(tags), 6)
-        self.assertEqual(tags[:3], ['#J18', '#賽事數據', '#模型分析'])
-        self.assertIn("#沙田", tags)
-        self.assertIn("#日馬", tags)
+        self.assertLessEqual(len(tags), 20)
+        self.assertEqual(tags[0], "#香港賽馬")
+        self.assertIn("#HorseRacingTips", tags)
+        self.assertIn("#extra", tags)
+        self.assertIn("#foo", tags)
+        self.assertNotIn("#J18HK", tags)
+        self.assertNotIn("#日馬", tags)
 
 
 
@@ -838,13 +843,14 @@ class RemotePushAndCopySanitizeTest(unittest.TestCase):
 
         tags = _publish_hashtags(
             {"venue_code": "ST", "session": "日"},
-            extra=["#賽馬", "#J18HK", "#沙田"],
+            extra=["#賽馬", "#J18HK", "#沙田", "#模型分析"],
         )
-        self.assertLessEqual(len(tags), 6)
-        self.assertNotIn("#賽馬", tags)
+        self.assertLessEqual(len(tags), 20)
+        self.assertIn("#賽馬", tags)  # 固定發佈清單保留
         self.assertNotIn("#J18HK", tags)
-        self.assertIn("#沙田", tags)
-        self.assertIn("#日馬", tags)
+        self.assertNotIn("#沙田", tags)
+        self.assertNotIn("#模型分析", tags)
+        self.assertIn("#香港賽馬", tags)
 
 
 class PostRacePackageTest(unittest.TestCase):
@@ -930,7 +936,7 @@ class PostRacePackageTest(unittest.TestCase):
             self.assertEqual(pub.get("purpose"), "post_race")
             fb = (pub.get("copy") or {}).get("facebook") or ""
             self.assertIn("第5場", fb)
-            self.assertIn("J18.hk", fb)
+            self.assertIn("j18.hk", fb.lower())
             self.assertEqual(
                 stable_post_race_ad_id("2026-09-16", "HV", is_day_meeting=False),
                 "2026-09-16-hv-night-post",

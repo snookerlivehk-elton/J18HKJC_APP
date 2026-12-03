@@ -35,21 +35,43 @@ logger = logging.getLogger(__name__)
 HK_TZ = timezone(timedelta(hours=8))
 PACKAGES_SUBDIR = "packages"
 LATEST_ID_NAME = "_latest_id.txt"
-DEFAULT_HASHTAGS = ["#J18", "#賽事數據", "#模型分析"]
-DEFAULT_CTA = "想睇模型紀錄同系統更新？免費登入 J18.hk"
-DEFAULT_SITE = "https://J18.hk"
-DEFAULT_FB_PAGE = "https://www.facebook.com/j18hk"
-DEFAULT_DISCLAIMER = "⚠️ 內容只供資料研究及參考，不構成投注建議；不保證任何結果。過往表現不代表未來表現。未滿18歲切勿參與賭博。"
-PACKAGE_HASHTAG_LIMIT = 6
-# 多餘／重複 hashtag（已有 #賽事數據 #模型分析 時唔再加）
-_HASHTAG_NOISE = {
+DEFAULT_HASHTAGS = [
+    "#香港賽馬",
     "#賽馬",
     "#賽馬貼士",
+    "#賽馬心水",
+    "#四重彩",
+    "#賽馬會",
+    "#賽事分析",
+    "#賽馬預測",
+    "#馬龍",
+    "#賽馬賠率",
+    "#賽馬直播",
+    "#HKJC",
+    "#獨贏",
+    "#過關",
+    "#J18賽馬",
+    "#HorseRacingTips",
+]
+DEFAULT_CTA = "即刻打開手機瀏覽器登入 j18.hk 查看即時賽事數據。"
+DEFAULT_SITE = "https://J18.hk"
+DEFAULT_FB_PAGE = "https://www.facebook.com/j18hk"
+DEFAULT_DISCLAIMER = "⚠️ 內容只供資料研究及參考，不構成投注建議；未滿18歲切勿參與賭博。"
+PACKAGE_HASHTAG_LIMIT = 20
+# 舊研究向短標籤／重複雜訊（發佈清單已有完整尾段時唔再加）
+_HASHTAG_NOISE = {
     "#賽前預測",
     "#心水",
     "#J18HK",
     "#j18hk",
-    "#HKJC",
+    "#J18",
+    "#賽事數據",
+    "#模型分析",
+    "#公開數據",
+    "#日馬",
+    "#夜馬",
+    "#沙田",
+    "#跑馬地",
     "#hkjc",
 }
 
@@ -481,21 +503,14 @@ def _session_hashtag(meeting: Dict[str, Any]) -> str:
 
 
 def _publish_hashtags(meeting: Dict[str, Any], extra: Sequence[str] = ()) -> List[str]:
-    tags = ["#J18", "#賽事數據", "#模型分析"]
-    v = _venue_hashtag(meeting)
-    s = _session_hashtag(meeting)
-    if v:
-        tags.append(v)
-    if s:
-        tags.append(s)
-    # 唔好讓 AI／額外 tag 覆寫場次日夜（曾出現夜馬包夾 #日馬）
-    conflict = {"#日馬", "#夜馬"}
+    """發佈 hashtag 以固定一鍵複製清單為主；extra 可補，但過濾舊研究向短標籤。"""
+    tags = list(DEFAULT_HASHTAGS)
     for t in list(extra or []):
         ts = str(t or "").strip()
         if not ts:
             continue
-        if ts in conflict and s and ts != s:
-            continue
+        if not ts.startswith("#"):
+            ts = "#" + ts.lstrip("#")
         tags.append(ts)
     return _cap_hashtags(tags, limit=PACKAGE_HASHTAG_LIMIT)
 
@@ -615,7 +630,10 @@ def _ensure_facebook_publish_ready(
     cta: str,
     hashtags: Sequence[str],
 ) -> str:
-    """確保 AI／模板文案含日期場地、CTA、免責；缺則補尾。並消毒系統句／技術字。"""
+    """確保 AI／模板文案含日期場地、CTA、免責；缺則補尾。並消毒系統句／技術字。
+
+    若已係一鍵發佈版式（含「年…日」日期頭／形勢筆記／固定 hashtag），唔再喺文末重複補日期行。
+    """
     body = _sanitize_public_copy_text(str(text or "").strip(), meeting=meeting)
     if not body:
         return body
@@ -623,7 +641,9 @@ def _ensure_facebook_publish_ready(
     extras: List[str] = []
     date = str(meeting.get("date") or "")
     venue = str(meeting.get("venue") or "")
-    if date and date not in body:
+    has_zh_date_header = bool(re.search(r"\d{4}年\d{1,2}月\d{1,2}日", body))
+    has_brand_intro = ("賽前形勢筆記" in body) or ("j18.hk" in lower)
+    if date and date not in body and not has_zh_date_header:
         extras.append(
             f"{date} {meeting.get('weekday', '')} {venue}{meeting.get('session', '')}賽"
             f"{(' · ' + meeting['start_time']) if meeting.get('start_time') else ''}".rstrip()
@@ -633,7 +653,8 @@ def _ensure_facebook_publish_ready(
     if ("不構成投注建議" not in body) and ("未滿18歲" not in body) and ("未滿18歲" not in body):
         extras.append(DEFAULT_DISCLAIMER)
     tags = _publish_hashtags(meeting, extra=list(hashtags or []))
-    if tags and not any(t in body for t in tags[:2]):
+    # 完整發佈版式已帶固定 hashtag 時唔再叠一輪
+    if tags and not any(t in body for t in tags[:2]) and not has_brand_intro:
         extras.append(" ".join(tags))
     if not extras:
         return body
