@@ -1330,6 +1330,11 @@ class RacedayEmbedApiTest(unittest.TestCase):
         self.assertIn("個人信息", text)
         self.assertIn("<main></main>", text)
         self.assertIn("racecard.html", text)
+        self.assertIn("min-width: 768px", text)
+        self.assertIn("max-width: 1568px", text)
+        self.assertIn("j18-member-prefs-v1", text)
+        self.assertIn("--ui-scale", text)
+        self.assertNotIn("max-width: 430px", text)
 
 
 if __name__ == "__main__":

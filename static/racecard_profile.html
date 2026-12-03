@@ -7,6 +7,16 @@
       try {
         var t = localStorage.getItem("j18-racecard-theme");
         if (t === "dark") document.documentElement.setAttribute("data-theme", "dark");
+        var desk = window.matchMedia("(min-width: 768px)").matches;
+        if (desk) document.documentElement.classList.add("is-desk");
+        var id = localStorage.getItem("j18-auth-user-v1") || "guest";
+        var all = JSON.parse(localStorage.getItem("j18-member-prefs-v1") || "{}");
+        var font = all && all[id] && all[id].font;
+        var raw = font && font[desk ? "desk" : "phone"];
+        var level = (raw == null || raw === "") ? (desk ? 2 : 0) : Number(raw);
+        if (!isFinite(level)) level = desk ? 2 : 0;
+        level = Math.max(0, Math.min(2, Math.round(level)));
+        document.documentElement.style.setProperty("--ui-scale", String(1 + level * 0.1));
       } catch (e) {}
     })();
   </script>
@@ -37,6 +47,7 @@
       font-family: var(--font);
       -webkit-font-smoothing: antialiased;
     }
+    body { min-height: 100vh; }
     .top {
       position: sticky;
       top: 0;
@@ -83,13 +94,24 @@
       letter-spacing: .04em;
     }
     main { min-height: 40vh; }
+    .top,
+    main {
+      zoom: var(--ui-scale, 1);
+    }
+    /* 寬於手機：與排位頁同一工作區，頂欄鋪滿，不再鎖 430 */
     @media (min-width: 768px) {
-      body { background: #d8dee6; }
-      html[data-theme="dark"] body { background: #12161c; }
-      .top {
-        max-width: 430px;
+      html { background: #d8dee6; }
+      html[data-theme="dark"] { background: #12161c; }
+      body {
+        max-width: 1568px;
         margin-left: auto;
         margin-right: auto;
+        background: var(--page);
+        box-shadow: 0 0 0 1px rgba(45, 62, 80, .12);
+      }
+      html[data-theme="dark"] body {
+        background: var(--page);
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, .45);
       }
     }
   </style>
@@ -101,6 +123,24 @@
   </header>
   <main></main>
   <script>
+    function applyProfileScale() {
+      var desk = window.matchMedia("(min-width: 768px)").matches;
+      document.documentElement.classList.toggle("is-desk", desk);
+      var level = desk ? 2 : 0;
+      try {
+        var id = localStorage.getItem("j18-auth-user-v1") || "guest";
+        var all = JSON.parse(localStorage.getItem("j18-member-prefs-v1") || "{}");
+        var font = all && all[id] && all[id].font;
+        var raw = font && font[desk ? "desk" : "phone"];
+        if (raw != null && raw !== "" && isFinite(Number(raw))) level = Number(raw);
+      } catch (e) {}
+      level = Math.max(0, Math.min(2, Math.round(level)));
+      document.documentElement.style.setProperty("--ui-scale", String(1 + level * 0.1));
+    }
+    applyProfileScale();
+    var profileMq = window.matchMedia("(min-width: 768px)");
+    if (profileMq.addEventListener) profileMq.addEventListener("change", applyProfileScale);
+    else if (profileMq.addListener) profileMq.addListener(applyProfileScale);
     document.getElementById("profileBack").addEventListener("click", function (ev) {
       ev.preventDefault();
       try {
