@@ -1029,7 +1029,7 @@ class RacedayEmbedApiTest(unittest.TestCase):
         self.assertNotIn("outline-color: #f5c400", r.text)
         self.assertIn("qin-idx-lab", r.text)
         self.assertIn("qin-idx-txt", r.text)
-        self.assertIn("qin-idx-no", r.text)
+        self.assertNotIn("qin-idx-no", r.text)
         self.assertIn("qin-idx-inner", r.text)
         self.assertIn("writing-mode: vertical-rl", r.text)
         self.assertIn(">指數</span>", r.text)

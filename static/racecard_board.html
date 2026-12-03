@@ -5132,7 +5132,7 @@
     .qin-mode-switch:active .qin-sw-thumb {
       filter: brightness(.96);
     }
-    /* 首列「1」位：豎排「指數」灰底＋右側 1/3 藍底馬號，非按鈕 */
+    /* 首列「1」位：只豎排「指數」，不帶馬號 */
     .qin-tbl .qin-rh.qin-idx-lab {
       padding: 0;
       background: #cfd5de;
@@ -5149,11 +5149,12 @@
       min-height: var(--qin-row-h, var(--qin-cell));
     }
     .qin-idx-txt {
-      flex: 2 1 0;
+      flex: 1 1 auto;
       display: flex;
       align-items: center;
       justify-content: center;
       box-sizing: border-box;
+      width: 100%;
       padding: 1px 0;
       background: #cfd5de;
       color: #5b6575;
@@ -5165,22 +5166,9 @@
       text-orientation: upright;
       white-space: nowrap;
     }
-    .qin-idx-no {
-      flex: 1 1 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-sizing: border-box;
-      min-width: 0;
-      background: #5b8fc7;
-      color: #fff;
-      font-size: 11px;
-      font-weight: 700;
-      line-height: 1;
-    }
-    .qin-tbl .qin-rh.qin-idx-lab.scratch .qin-idx-no {
-      background: #9aa3af;
-      color: #e8eaed;
+    .qin-tbl .qin-rh.qin-idx-lab.scratch {
+      opacity: 1;
+      text-decoration: none;
     }
     .qin-tbl .qin-h {
       background: #5b8fc7;
@@ -12709,7 +12697,6 @@
           html += '<th class="qin-rh qin-idx-lab' + sc + '" scope="row">' +
             '<span class="qin-idx-inner">' +
               '<span class="qin-idx-txt">指數</span>' +
-              '<span class="qin-idx-no">' + esc(rowHorse) + "</span>" +
             "</span></th>";
         } else {
           const sc = qinHorseScratched(qin, rowHorse) ? " scratch" : "";
@@ -12916,8 +12903,6 @@
       if (idxLabTh) {
         const no0 = nos[0];
         idxLabTh.classList.toggle("scratch", qinHorseScratched(qin, no0));
-        const noEl = idxLabTh.querySelector(".qin-idx-no");
-        if (noEl && no0 != null) noEl.textContent = String(no0);
       }
       tbl.querySelectorAll("th.qin-rh:not(.qin-idx-lab)").forEach(function (th, idx) {
         const no = nos[idx + 1];
