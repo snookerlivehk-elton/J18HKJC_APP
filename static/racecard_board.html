@@ -7268,9 +7268,9 @@
       });
       return out;
     }
-    /* 內容格可開彈窗的字段：表頭加揭頁角提示 */
+    /* 內容格可開彈窗的字段：表頭加揭頁角提示。預計跑法暫時不開彈窗，也不加角標。 */
     function scrollColHasPopupHint(key) {
-      return key === "water" || key === "flow" || key === "runStyle" ||
+      return key === "water" || key === "flow" ||
         key === "jockey" || key === "trainer" || key === "synthReview";
     }
     function colLabelFlat(c) {
@@ -13370,9 +13370,6 @@
           let openAttr = "";
           if (c.key === "water" || c.key === "flow") {
             openAttr = ' data-open="water" role="button" tabindex="0" aria-label="查看 ' + esc(r.name) + ' 水位／流量詳情"';
-          } else if (c.key === "runStyle") {
-            openAttr = ' data-open="speedMap" role="button" tabindex="0" aria-label="查看第' +
-              esc(currentRace) + '場全場速勢走位圖"';
           } else if ((c.key === "jockey" || c.key === "trainer") && !r.scratched) {
             openAttr = ' data-open="jtCollab" data-jt-no="' + esc(r.no) +
               '" role="button" tabindex="0" aria-label="查看 ' + esc(r.name) + ' 騎練合作戰績"';
