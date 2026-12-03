@@ -1422,6 +1422,63 @@
         max-width: 0;
         margin-left: 0;
       }
+      /* 右欄：正Q 在上、圖例居中、位置Q 在下。連贏絕對鋪滿右欄，不參與撐高。 */
+      html.is-desk .desk-qin {
+        position: absolute;
+        inset: 0;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        background: #eef1f5;
+      }
+      html.is-desk .desk-qin[hidden] { display: none !important; }
+      /* 彈層蓋住右欄時藏起連贏，但留著佔位，避免整欄高度被抽走後反覆重排 */
+      html.is-desk .desk-pane.is-sheet .desk-qin {
+        visibility: hidden;
+        pointer-events: none;
+      }
+      html.is-desk .desk-qin-zoom {
+        flex: 1 1 auto;
+        min-height: 0;
+        min-width: 0;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      html.is-desk .desk-qin .qin-panel {
+        flex: 1 1 0;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        border-top: 0;
+        padding: 0;
+        overflow: hidden;
+      }
+      html.is-desk .desk-qin .qin-block {
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      html.is-desk .desk-qin .qin-x {
+        flex: 1 1 auto;
+        min-height: 0;
+        max-height: none !important;
+      }
+      html.is-desk .desk-qin .qin-legend {
+        flex: 0 0 auto;
+      }
+      html.is-desk .desk-qin .qin-corner-lab {
+        cursor: default;
+        text-align: center;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: .04em;
+        color: #fff;
+        background: #5b8fc7;
+      }
     }
     /* 電腦彈層跟水位一樣：外壳不 zoom、貼滿右欄；字體放大在 .sheet-zoom，名單在內部滾 */
     html.is-desk .desk-pane > .horse-sheet,
@@ -4982,6 +5039,15 @@
       cursor: pointer;
       -webkit-tap-highlight-color: transparent;
     }
+    .qin-tbl .qin-switch-cell.qin-corner-lab {
+      cursor: default;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: .04em;
+      color: #fff;
+      background: #5b8fc7;
+    }
     .qin-mode-switch {
       display: block;
       width: 100%;
@@ -5234,6 +5300,9 @@
     .qin-legend-main .qin-legend-row {
       display: contents;
       margin-bottom: 0;
+    }
+    .qin-legend-shared .qin-legend-main {
+      padding-right: 0;
     }
     .qin-legend-actions {
       position: absolute;
@@ -6716,9 +6785,21 @@
       color: var(--text);
       background: #1e242d;
     }
+    html[data-theme="dark"] .qin-tbl .qin-corner-lab {
+      background: #4a7aad;
+      color: #fff;
+    }
     html[data-theme="dark"] .qin-tbl .qin-switch-cell {
       background: #323a46;
       box-shadow: 0 2px 4px rgba(0, 0, 0, .3), 3px 0 6px rgba(0, 0, 0, .28);
+    }
+    html[data-theme="dark"] .qin-tbl .qin-switch-cell.qin-corner-lab,
+    html[data-theme="dark"] .desk-qin {
+      background: #1a1f27;
+    }
+    html[data-theme="dark"] .qin-tbl .qin-switch-cell.qin-corner-lab {
+      background: #4a7aad;
+      color: #fff;
     }
     html[data-theme="dark"] .qin-sw-track {
       background: #3a4250;
@@ -7124,7 +7205,7 @@
       </div>
     </div>
   </div>
-  <aside class="desk-pane is-idle" id="deskPane" aria-label="詳情"></aside>
+  <aside class="desk-pane is-idle" id="deskPane" aria-label="詳情"><div class="desk-qin" id="deskQin" hidden></div></aside>
   </div>
 
   <script>
@@ -12481,8 +12562,8 @@
       const raw = 98 - Math.log10(Math.max(n, 1.05)) * 14;
       return Math.max(70, Math.min(92, Math.round(raw)));
     }
-    function qinDropClass(a, b, raceNum) {
-      const seed = qinMode === "qpl" ? 7 : 0;
+    function qinDropClass(a, b, raceNum, mode) {
+      const seed = (mode || qinMode) === "qpl" ? 7 : 0;
       const s = (a * 17 + b * 31 + (raceNum + seed) * 13) % 23;
       if (s === 0) return "drop50";
       if (s === 1 || s === 2) return "drop20";
@@ -12496,7 +12577,8 @@
       if (n >= 85) return "idx-r";
       return "";
     }
-    function buildQinPairs() {
+    function buildQinPairs(mode) {
+      const useMode = mode === "qpl" || mode === "qin" ? mode : qinMode;
       let runners = currentRunners()
         .filter(function (r) { return numOrNull(r.no) != null; })
         .slice()
@@ -12512,7 +12594,7 @@
       const oddsMap = {};
       let hotKey = null;
       let hotOdds = Infinity;
-      const useQpl = qinMode === "qpl";
+      const useQpl = useMode === "qpl";
       for (let i = 0; i < nos.length; i++) {
         for (let j = i + 1; j < nos.length; j++) {
           const a = nos[i], b = nos[j];
@@ -12533,7 +12615,7 @@
       }
       const present = {};
       nos.forEach(function (no) { present[no] = true; });
-      return { nos: nos, oddsMap: oddsMap, hotKey: hotKey, mode: qinMode, scratch: scratch, present: present };
+      return { nos: nos, oddsMap: oddsMap, hotKey: hotKey, mode: useMode, scratch: scratch, present: present };
     }
     /* 少於 12 匹：軸固定 1–12，讓碼號顯示齊。12–14 匹用實際馬號並鋪滿。 */
     function qinAxis(nos) {
@@ -12580,7 +12662,7 @@
     }
     /* 單一矩陣：上三角＝賠率，下三角＝指數；角標開關切正Q／位置Q；首列「1」位為靜態指數
        少於 12 匹時仍畫 1–12 號，沒有馬的交叉格留空、不寫賠率 */
-    function renderQinTable(qin) {
+    function renderQinTable(qin, cornerLabel) {
       const nos = qinAxis(qin.nos);
       const n = nos.length;
       const horseCount = qin.nos.length;
@@ -12590,9 +12672,12 @@
       if (horseCount < 2) {
         return '<div class="qin-block"><div class="qin-legend" style="padding:12px 10px">暫無連贏組合</div></div>';
       }
+      const corner = cornerLabel
+        ? '<th class="qin-switch-cell qin-corner-lab" colspan="2">' + esc(cornerLabel) + "</th>"
+        : renderQinModeSwitch();
       let html =
         '<div class="qin-block">' +
-          '<div class="qin-x" id="qinX">' +
+          '<div class="qin-x"' + (cornerLabel ? "" : ' id="qinX"') + ">" +
             '<table class="qin-tbl" data-n="' + n + '" data-qin-horses="' + horseCount + '" data-qin-mode="' + esc(qin.mode || "qin") +
             '" aria-label="' + oddsLab + '賠率（上三角）與' + idxLab + '（下三角）">' +
             '<colgroup><col class="qin-col-rh" />';
@@ -12600,7 +12685,7 @@
       html +=
             "</colgroup>" +
             '<thead><tr role="group" aria-label="連贏盤種切換">' +
-            renderQinModeSwitch();
+            corner;
       for (let j = 1; j < n; j++) {
         const sc = qinHorseScratched(qin, nos[j]) ? " scratch" : "";
         html += '<th class="qin-ch' + sc + '">' + esc(nos[j]) + "</th>";
@@ -12645,7 +12730,7 @@
               text = fmtQinOdds(od);
               if (key === qin.hotKey) cls += " hot";
               else {
-                const drop = qinDropClass(rowHorse, colHorse, currentRace);
+                const drop = qinDropClass(rowHorse, colHorse, currentRace, qin.mode);
                 if (drop) cls += " " + drop;
               }
               attrs += ' role="button" tabindex="0" aria-label="' + oddsLab + " " + esc(key) + '"';
@@ -12673,33 +12758,38 @@
       html += "</tbody></table></div></div>";
       return html;
     }
-    function renderQinLegend() {
+    function renderQinLegend(shared) {
       const useQpl = qinMode === "qpl";
+      const oddsName = shared ? "賠率" : (useQpl ? "連贏位置賠率" : "連贏賠率");
+      const idxName = shared ? "指數" : (useQpl ? "連贏位置指數" : "連贏指數");
       return (
-        '<div class="qin-legend">' +
+        '<div class="qin-legend' + (shared ? " qin-legend-shared" : "") + '">' +
           '<div class="qin-legend-main">' +
             '<div class="qin-legend-row">' +
               '<span class="lab">上三角</span>' +
-              '<span class="qin-leg">' + (useQpl ? "連贏位置賠率" : "連贏賠率") + "</span>" +
+              '<span class="qin-leg">' + oddsName + "</span>" +
               '<span class="qin-leg"><span class="qin-swatch hot">00</span>大熱</span>' +
               '<span class="qin-leg"><span class="qin-swatch drop20">00</span>降20%</span>' +
               '<span class="qin-leg"><span class="qin-swatch drop50">00</span>降50%</span>' +
             "</div>" +
             '<div class="qin-legend-row">' +
               '<span class="lab">下三角</span>' +
-              '<span class="qin-leg">' + (useQpl ? "連贏位置指數" : "連贏指數") + "</span>" +
+              '<span class="qin-leg">' + idxName + "</span>" +
               '<span class="qin-leg"><span class="qin-swatch hot">00</span>85–86</span>' +
               '<span class="qin-leg"><span class="qin-swatch drop20">00</span>87–88</span>' +
               '<span class="qin-leg"><span class="qin-swatch drop50">00</span>89+</span>' +
             "</div>" +
           "</div>" +
-          '<div class="qin-legend-actions">' +
-            renderQinModeSwitchBtn("qin-mode-switch-lg") +
-          "</div>" +
+          (shared ? "" : (
+            '<div class="qin-legend-actions">' +
+              renderQinModeSwitchBtn("qin-mode-switch-lg") +
+            "</div>"
+          )) +
         "</div>"
       );
     }
     function renderQinPanelHtml() {
+      if (document.documentElement.classList.contains("is-desk")) return "";
       const qin = buildQinPairs();
       return (
         '<div class="qin-panel" id="qinPanel">' +
@@ -12707,6 +12797,30 @@
           renderQinLegend() +
         "</div>"
       );
+    }
+    /* 電腦右欄：正Q 在上，圖例居中，位置Q 在下 */
+    function renderDeskQinInner() {
+      return (
+        '<div class="desk-qin-zoom">' +
+          '<div class="qin-panel" data-qin-slot="qin">' + renderQinTable(buildQinPairs("qin"), "正Q") + "</div>" +
+          renderQinLegend(true) +
+          '<div class="qin-panel" data-qin-slot="qpl">' + renderQinTable(buildQinPairs("qpl"), "位置Q") + "</div>" +
+        "</div>"
+      );
+    }
+    function syncDeskQin() {
+      const host = document.getElementById("deskQin");
+      if (!host) return;
+      const desk = document.documentElement.classList.contains("is-desk");
+      if (!desk) {
+        if (host.childElementCount) host.textContent = "";
+        if (!host.hidden) host.hidden = true;
+        return;
+      }
+      host.innerHTML = renderDeskQinInner();
+      if (host.hidden) host.hidden = false;
+      bindQinPairFocus();
+      if (typeof syncDeskPaneIdle === "function") syncDeskPaneIdle();
     }
     function refreshQinPanel() {
       const panel = document.getElementById("qinPanel");
@@ -12847,36 +12961,55 @@
        - 任何時候（含字體縮放後）首列與各數據列等寬均分
        - 畫出的列數 ≤14（含不足 12 匹時補成的 12 號）：等分鋪滿可用寬
        - >14 匹：鎖定首行／首列，橫滑看其餘；列寬仍等寬（按 14 匹＋首列密度） */
+    var fitQinLock = false;
     function fitQinTableWidths() {
-      const panel = document.getElementById("qinPanel");
-      const tbl = panel && panel.querySelector(".qin-tbl");
-      const qinX = document.getElementById("qinX");
-      if (!panel || !tbl) return;
-      const n = Number(tbl.getAttribute("data-n") || 0);
-      if (n < 2) return;
-      const colCount = n + 1; /* 首列馬號 + n 匹 */
-      const avail = Math.max(panel.clientWidth, 200);
-      let cell;
-      let total;
-      if (n <= QIN_FIT_N) {
-        cell = avail / colCount;
-        total = avail;
-      } else {
-        cell = Math.max(1, Math.floor(avail / (QIN_FIT_N + 1)));
-        total = cell * colCount;
+      if (fitQinLock) return;
+      fitQinLock = true;
+      try {
+        document.querySelectorAll(".qin-panel").forEach(fitOneQinPanel);
+      } finally {
+        fitQinLock = false;
       }
-      const titleW = cell; /* 與數據列同寬 */
-      panel.style.setProperty("--qin-title-w", titleW + "px");
-      panel.style.setProperty("--qin-cell", cell + "px");
-      tbl.style.width = total + "px";
-      tbl.style.minWidth = total + "px";
-      const fs = cell >= 28 ? 12 : cell >= 24 ? 11 : 10;
-      tbl.style.fontSize = fs + "px";
-      if (qinX) {
-        /* 約鎖 14 列可視高度，超出（如 20 匹）在格內豎滑，首行 sticky 才會生效 */
-        const rowsVisible = Math.min(n, QIN_FIT_N);
-        qinX.style.maxHeight = (cell * (rowsVisible + 1) + 2) + "px";
-      }
+    }
+    function fitOneQinPanel(panel) {
+        const tbl = panel.querySelector(".qin-tbl");
+        const qinX = panel.querySelector(".qin-x");
+        if (!tbl) return;
+        const n = Number(tbl.getAttribute("data-n") || 0);
+        if (n < 2) return;
+        const colCount = n + 1; /* 首列馬號 + n 匹 */
+        const onDesk = !!panel.closest(".desk-qin");
+        const raw = panel.clientWidth;
+        if (raw < 40) return;
+        const avail = onDesk ? Math.floor(raw) : Math.max(raw, 200);
+        if (panel.dataset.qinAvail === String(avail) && panel.dataset.qinN === String(n)) return;
+        panel.dataset.qinAvail = String(avail);
+        panel.dataset.qinN = String(n);
+        let cell;
+        let total;
+        if (n <= QIN_FIT_N) {
+          cell = avail / colCount;
+          total = avail;
+        } else {
+          cell = Math.max(1, Math.floor(avail / (QIN_FIT_N + 1)));
+          total = cell * colCount;
+        }
+        const titleW = cell; /* 與數據列同寬 */
+        panel.style.setProperty("--qin-title-w", titleW + "px");
+        panel.style.setProperty("--qin-cell", cell + "px");
+        tbl.style.width = total + "px";
+        tbl.style.minWidth = total + "px";
+        const fs = cell >= 28 ? 12 : cell >= 24 ? 11 : 10;
+        tbl.style.fontSize = fs + "px";
+        if (qinX) {
+          if (onDesk) {
+            qinX.style.maxHeight = "none";
+          } else {
+            /* 約鎖 14 列可視高度，超出（如 20 匹）在格內豎滑，首行 sticky 才會生效 */
+            const rowsVisible = Math.min(n, QIN_FIT_N);
+            qinX.style.maxHeight = (cell * (rowsVisible + 1) + 2) + "px";
+          }
+        }
     }
     /* 輕點連贏格：同座標賠率／指數雙邊高亮提醒 */
     let qinFocusKey = "";
@@ -12898,37 +13031,37 @@
       qinFocusKey = key;
     }
     function bindQinPairFocus() {
-      const tbl = document.querySelector("#qinPanel .qin-tbl");
-      const qinX = document.getElementById("qinX");
-      if (!tbl) return;
-      if (qinFocusKey) setQinPairFocus(qinFocusKey, tbl);
-      if (tbl.dataset.focusBound === "1") return;
-      tbl.dataset.focusBound = "1";
-      let tapMoved = false;
-      if (qinX) {
-        qinX.addEventListener("touchstart", function () { tapMoved = false; }, { passive: true });
-        qinX.addEventListener("touchmove", function () { tapMoved = true; }, { passive: true });
-      }
-      function onActivate(cell) {
-        if (!cell) return;
-        if (cell.getAttribute("data-qin-scratch") === "1" || cell.classList.contains("scratch")) return;
-        const key = cell.getAttribute("data-qin-key");
-        if (!key) return;
-        if (qinFocusKey === key) clearQinPairFocus(tbl);
-        else setQinPairFocus(key, tbl);
-      }
-      tbl.addEventListener("click", function (ev) {
-        if (tapMoved) return;
-        const cell = ev.target && ev.target.closest ? ev.target.closest("td.qin-c[data-qin-key]") : null;
-        if (!cell || !tbl.contains(cell)) return;
-        onActivate(cell);
-      });
-      tbl.addEventListener("keydown", function (ev) {
-        if (ev.key !== "Enter" && ev.key !== " ") return;
-        const cell = ev.target && ev.target.closest ? ev.target.closest("td.qin-c[data-qin-key]") : null;
-        if (!cell || !tbl.contains(cell)) return;
-        ev.preventDefault();
-        onActivate(cell);
+      document.querySelectorAll(".qin-tbl").forEach(function (tbl) {
+        const qinX = tbl.closest(".qin-x");
+        if (qinFocusKey && tbl.getAttribute("data-qin-mode") === (qinMode || "qin")) setQinPairFocus(qinFocusKey, tbl);
+        if (tbl.dataset.focusBound === "1") return;
+        tbl.dataset.focusBound = "1";
+        let tapMoved = false;
+        if (qinX) {
+          qinX.addEventListener("touchstart", function () { tapMoved = false; }, { passive: true });
+          qinX.addEventListener("touchmove", function () { tapMoved = true; }, { passive: true });
+        }
+        function onActivate(cell) {
+          if (!cell) return;
+          if (cell.getAttribute("data-qin-scratch") === "1" || cell.classList.contains("scratch")) return;
+          const key = cell.getAttribute("data-qin-key");
+          if (!key) return;
+          if (qinFocusKey === key && cell.closest(".qin-tbl") === tbl) clearQinPairFocus(tbl);
+          else setQinPairFocus(key, tbl);
+        }
+        tbl.addEventListener("click", function (ev) {
+          if (tapMoved) return;
+          const cell = ev.target && ev.target.closest ? ev.target.closest("td.qin-c[data-qin-key]") : null;
+          if (!cell || !tbl.contains(cell)) return;
+          onActivate(cell);
+        });
+        tbl.addEventListener("keydown", function (ev) {
+          if (ev.key !== "Enter" && ev.key !== " ") return;
+          const cell = ev.target && ev.target.closest ? ev.target.closest("td.qin-c[data-qin-key]") : null;
+          if (!cell || !tbl.contains(cell)) return;
+          ev.preventDefault();
+          onActivate(cell);
+        });
       });
     }
 
@@ -13204,6 +13337,8 @@
       el.boardHeadX = document.getElementById("boardHeadX");
       headScrollBound = false;
       fitScrollColWidths();
+      syncDeskQin();
+      document.documentElement.dataset.qinDesk = document.documentElement.classList.contains("is-desk") ? "1" : "0";
       fitQinTableWidths();
       if (el.boardX) el.boardX.scrollLeft = sl;
       syncHeadScrollLeft();
@@ -14357,19 +14492,42 @@
         syncDeskPaneIdle();
       });
       syncDeskPaneIdle();
+      var rendered = document.documentElement.dataset.qinDesk || "";
+      if (el.boardMain && rendered !== (desk ? "1" : "0")) renderBoard();
     }
+    var deskPaneSyncing = false;
     function syncDeskPaneIdle() {
-      var pane = document.getElementById("deskPane");
-      if (!pane) return;
-      var open = false;
-      for (var i = 0; i < pane.children.length; i++) {
-        if (!pane.children[i].hasAttribute("hidden")) { open = true; break; }
+      if (deskPaneSyncing) return;
+      deskPaneSyncing = true;
+      try {
+        var pane = document.getElementById("deskPane");
+        if (!pane) return;
+        var desk = document.documentElement.classList.contains("is-desk");
+        var open = false;
+        for (var i = 0; i < pane.children.length; i++) {
+          var child = pane.children[i];
+          if (child.id === "deskQin") continue;
+          if (!child.hasAttribute("hidden")) { open = true; break; }
+        }
+        /* 連贏的 hidden 只在進出電腦版時改一次。這裡再改會讓觀察器來回觸發，窄屏主線程不再回來。 */
+        pane.classList.toggle("is-idle", !(desk || open));
+        pane.classList.toggle("is-sheet", !!(desk && open));
+      } finally {
+        deskPaneSyncing = false;
       }
-      pane.classList.toggle("is-idle", !open);
     }
     var deskPaneEl = document.getElementById("deskPane");
     if (deskPaneEl && window.MutationObserver) {
-      new MutationObserver(syncDeskPaneIdle).observe(deskPaneEl, {
+      new MutationObserver(function (records) {
+        var relevant = false;
+        for (var i = 0; i < records.length; i++) {
+          var node = records[i].target;
+          if (!node) continue;
+          if (node.id === "deskQin" || (node.closest && node.closest("#deskQin"))) continue;
+          relevant = true;
+        }
+        if (relevant) syncDeskPaneIdle();
+      }).observe(deskPaneEl, {
         attributes: true,
         subtree: true,
         attributeFilter: ["hidden"],
