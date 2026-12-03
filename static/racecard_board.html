@@ -5265,24 +5265,24 @@
       position: relative;
       z-index: 5;
       box-shadow: none;
-      outline: 2px solid #ff9a1a;
+      outline: 2px solid #f5c400;
       outline-offset: 0;
       animation: qinFocusPulse 1.05s ease-in-out infinite;
     }
     @keyframes qinFocusPulse {
       0%, 100% {
-        outline-color: #d97808;
+        outline-color: #f5c400;
         outline-offset: 0;
       }
       50% {
-        outline-color: #ff3d00;
+        outline-color: #fff6a8;
         outline-offset: 2px;
       }
     }
     @media (prefers-reduced-motion: reduce) {
       .qin-tbl .qin-c.is-qin-focus {
         animation: none;
-        outline-color: #ff4d00;
+        outline-color: #f5c400;
         outline-offset: 1px;
       }
     }
@@ -12651,11 +12651,11 @@
       return (
         '<button type="button" class="' + cls + '" data-qin-side="' + side +
           '" role="switch" aria-checked="' + (side === "qin" ? "true" : "false") +
-          '" aria-label="連贏盤種：位置Q或正Q">' +
+          '" aria-label="連贏盤種：位置或連贏">' +
           '<span class="qin-sw-track" aria-hidden="true">' +
             '<span class="qin-sw-thumb"></span>' +
-            '<span class="qin-sw-lab" data-qin-mode="qpl">位置Q</span>' +
-            '<span class="qin-sw-lab" data-qin-mode="qin">正Q</span>' +
+            '<span class="qin-sw-lab" data-qin-mode="qpl">位置</span>' +
+            '<span class="qin-sw-lab" data-qin-mode="qin">連贏</span>' +
           "</span>" +
         "</button>"
       );
@@ -12812,9 +12812,9 @@
     function renderDeskQinInner() {
       return (
         '<div class="desk-qin-zoom">' +
-          '<div class="qin-panel" data-qin-slot="qin">' + renderQinTable(buildQinPairs("qin"), "正Q") + "</div>" +
+          '<div class="qin-panel" data-qin-slot="qin">' + renderQinTable(buildQinPairs("qin"), "連贏") + "</div>" +
           renderQinLegend(true) +
-          '<div class="qin-panel" data-qin-slot="qpl">' + renderQinTable(buildQinPairs("qpl"), "位置Q") + "</div>" +
+          '<div class="qin-panel" data-qin-slot="qpl">' + renderQinTable(buildQinPairs("qpl"), "位置") + "</div>" +
         "</div>"
       );
     }
