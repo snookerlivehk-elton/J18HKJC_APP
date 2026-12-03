@@ -1446,6 +1446,28 @@
       width: calc(100% / var(--ui-scale, 1));
       max-width: none;
     }
+    /* 電腦：兩個膠囊同時展開。綜合指數按內容收緊，號碼不拉开 */
+    html.is-desk .capsule[data-capsule="index"] {
+      flex: 0 0 auto;
+      width: max-content;
+      max-width: 100%;
+    }
+    html.is-desk .capsule[data-capsule="index"] .capsule-body {
+      justify-content: flex-start;
+      flex: 0 0 auto;
+    }
+    html.is-desk .capsule[data-capsule="payout"] {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    /* 底部走位圖在左欄內鋪滿，不再橫滑 */
+    html.is-desk .board-speed-map-body {
+      overflow-x: hidden;
+    }
+    html.is-desk .board-speed-map-body img {
+      width: 100% !important;
+      max-width: 100% !important;
+    }
     /* 縱向：board-wrap；橫向馬匹：board-x；連贏／走位圖在 board-x 外，左右滑互不干擾 */
     .board-wrap {
       flex: 1 1 auto;
@@ -9220,6 +9242,11 @@
       img.decoding = "async";
       /* 載入後按可視寬再鎖一倍半以上，確保可左右滑 */
       img.onload = function () {
+        if (body.id === "boardSpeedMapBody" && document.documentElement.classList.contains("is-desk")) {
+          img.style.width = "100%";
+          img.style.maxWidth = "100%";
+          return;
+        }
         const avail = Math.max(body.clientWidth || 0, 200);
         const target = Math.round(avail * 1.8);
         if (img.offsetWidth < target - 2) img.style.width = target + "px";
@@ -11165,14 +11192,15 @@
       capsuleActive = next;
       const idx = document.getElementById("capsuleIndex");
       const pay = document.getElementById("capsulePayout");
+      const both = document.documentElement.classList.contains("is-desk");
       if (idx) {
-        const open = next === "index";
+        const open = both || next === "index";
         idx.classList.toggle("is-open", open);
         const head = idx.querySelector(".capsule-head");
         if (head) head.setAttribute("aria-expanded", open ? "true" : "false");
       }
       if (pay) {
-        const open = next === "payout";
+        const open = both || next === "payout";
         pay.classList.toggle("is-open", open);
         const head = pay.querySelector(".capsule-head");
         if (head) head.setAttribute("aria-expanded", open ? "true" : "false");
@@ -11184,9 +11212,10 @@
     function renderCapsuleBodies() {
       const indexBody = document.getElementById("capsuleIndexBody");
       const payoutBody = document.getElementById("capsulePayoutBody");
+      const both = document.documentElement.classList.contains("is-desk");
       syncIndexCapsuleHead();
       if (indexBody) {
-        if (capsuleActive === "index") {
+        if (both || capsuleActive === "index") {
           const pt = activeScrubPoint();
           const nos = pt && pt.picks && pt.picks.length ? pt.picks : topIndexPickNos(6);
           indexBody.innerHTML = renderCapNos(nos);
@@ -11195,7 +11224,7 @@
         }
       }
       if (payoutBody) {
-        if (capsuleActive === "payout") {
+        if (both || capsuleActive === "payout") {
           const finishNos = payoutFinishNos();
           payoutBody.innerHTML = renderPayoutCapNos(finishNos);
         } else {
@@ -14168,6 +14197,7 @@
       if (desk === deskModeOn) return;
       deskModeOn = desk;
       applyFontForMode(desk);
+      if (typeof setCapsuleActive === "function") setCapsuleActive(capsuleActive);
       var pane = document.getElementById("deskPane");
       var shell = document.querySelector(".board-shell");
       var row = document.querySelector(".desk-row");
