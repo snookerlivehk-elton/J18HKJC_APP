@@ -3,11 +3,16 @@ from __future__ import annotations
 
 import streamlit as st
 
+from auth_utils import is_admin
 from index_selection import STRATEGY_SPECS, hit_rate
 from index_selection_feed import load_board, refresh_live
-from ui_theme import inject_admin_css, page_header
+from ui_theme import inject_admin_css, inject_user_css, page_header
 
-inject_admin_css()
+if is_admin():
+    inject_admin_css()
+else:
+    inject_user_css()
+
 page_header("指数评选", "每场 6 个号码，开跑前随赔率跳动；派彩后标冠亚季")
 st.caption(
     "本赛日入围率只算眼前这一天已派彩的场次。"
@@ -76,32 +81,48 @@ st.markdown(
 
 @st.fragment(run_every=30)
 def _board() -> None:
+    admin = is_admin()
     col1, col2 = st.columns([1, 3])
+    summary = st.session_state.get("index_sel_summary") or {}
     with col1:
-        if st.button("立即刷新", type="primary"):
-            with st.spinner("正在向马会对齐各池…"):
-                summary = refresh_live(force=True)
-            st.session_state["index_sel_summary"] = summary
-    summary = st.session_state.get("index_sel_summary")
-    if summary is None:
+        if admin:
+            if st.button("立即刷新", type="primary"):
+                with st.spinner("正在向马会对齐各池…"):
+                    summary = refresh_live(force=True)
+                st.session_state["index_sel_summary"] = summary
+        else:
+            st.caption("浏览模式（只读）")
+    # 只有管理员会触发外拉赔率／写库；普通用户只读已有快照
+    if admin and not st.session_state.get("index_sel_summary"):
         with st.spinner("正在向马会对齐各池…"):
             summary = refresh_live()
         st.session_state["index_sel_summary"] = summary
+    summary = st.session_state.get("index_sel_summary") or {}
     board = load_board()
     day_rates = board.get("day_rates") or {}
     cumulative_rates = board.get("cumulative_rates") or {}
     meeting = _meeting_label(board.get("meeting_date"), board.get("venue"))
     with col2:
-        if meeting:
-            fresh = int(summary.get("fetched") or 0)
-            st.caption(f"本轮新写入 {fresh} 场" if summary.get("meeting_date") else "马会这刻没有返回受注会议，下面是最近一个赛日。")
-        elif summary.get("meeting_date"):
-            st.caption(f"本轮新写入 {summary.get('fetched') or 0} 场")
-        else:
-            st.caption("马会这刻没有返回受注会议。")
+        if admin:
+            if meeting:
+                fresh = int(summary.get("fetched") or 0)
+                st.caption(
+                    f"本轮新写入 {fresh} 场"
+                    if summary.get("meeting_date")
+                    else "马会这刻没有返回受注会议，下面是最近一个赛日。"
+                )
+            elif summary.get("meeting_date"):
+                st.caption(f"本轮新写入 {summary.get('fetched') or 0} 场")
+            else:
+                st.caption("马会这刻没有返回受注会议。")
+        elif meeting:
+            st.caption("数据由管理员刷新；本页只读展示。")
 
     if not board.get("races"):
-        st.info("还没有快照。受注开始后，这一页会每 30 秒重排号码。")
+        if admin:
+            st.info("还没有快照。受注开始后，这一页会每 30 秒重排号码。")
+        else:
+            st.info("还没有快照。请管理员刷新后查看。")
         return
 
     st.subheader(meeting or "赛日未知")

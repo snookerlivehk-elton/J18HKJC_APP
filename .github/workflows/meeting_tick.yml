@@ -1,23 +1,18 @@
 name: Meeting Tick (pre + post race)
 
-# 預設以「阿里雲本機 systemd j18-meeting-tick.timer」為主（容器內連 j18-postgres，唔使 GHA secret）。
-# 本 workflow 係可選雙軌／異地備援：
-#   Secrets（Railway job）:
-#     RAILWAY_DATABASE_URL = Postgres *Public* URL（*.proxy.rlwy.net），唔好用 postgres.railway.internal
-#     （或沿用 DATABASE_URL 作 fallback）
-#     可選：RAILWAY_DATABASE_URL_SYNC、JJJC_API_BASE、JJJC_RESULTS_API_BASE
-#     可選廣告推送：AD_API_BASE_URL、AD_API_KEY、AD_API_PUBLIC_BASE、OPENAI_API_KEY、OPENAI_BASE_URL、OPENAI_MODEL
-#   Secrets（Aliyun job）: ALIYUN_DATABASE_URL（可選 SYNC）——僅當要由 GitHub 遠端連阿里雲庫時先要
-#   未設定該邊 DB secret → soft-skip（exit 0 + warning），唔再當 FATAL 紅燈
+# 賽日自動鏈（排位→速勢→賽績→因子→Form AI→快照）：唔使人手點 Form AI。
+# 主路徑：本 workflow 定時跑 Meeting Tick → Aliyun DB（需 ALIYUN_DATABASE_URL + OPENAI_API_KEY）。
+# 備援：阿里雲 systemd j18-meeting-tick.timer（本機連庫）。
+#   Secrets（Aliyun job）: ALIYUN_DATABASE_URL（必填先會真跑）、OPENAI_API_KEY（Form AI）、
+#     可選 SYNC／JJJC_API_BASE／廣告推送相關。
+#   Secrets（Railway job）: RAILWAY_DATABASE_URL（Public URL；*.railway.internal 會 skip）
+#   未設定 DB secret → soft-skip（exit 0 + warning）
 #   Vars: ENABLE_MEETING_TICK_RAILWAY / ENABLE_MEETING_TICK_ALIYUN = false 可關閉
-#   預設 mode=all；可用 workflow_dispatch mode 覆寫
-#
-# 為何 GHA 若要連 Railway 必須用 Public URL：
-#   GitHub-hosted runner 喺 Railway 外面，連唔到 *.railway.internal。
 
 on:
   schedule:
-    - cron: "15 * * * *"
+    # 每 30 分鐘：賽日 Form AI／速勢缺口會自動續跑，唔使人手 Run workflow
+    - cron: "*/30 * * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -41,6 +36,7 @@ jobs:
   tick-railway:
     name: Tick → Railway DB
     runs-on: ubuntu-latest
+    timeout-minutes: 180
     if: ${{ vars.ENABLE_MEETING_TICK_RAILWAY != 'false' }}
     steps:
       - uses: actions/checkout@v4
@@ -75,7 +71,8 @@ jobs:
           export DATABASE_URL="${DATABASE_URL:-$DATABASE_URL_FALLBACK}"
           export DATABASE_URL_SYNC="${DATABASE_URL_SYNC:-${DATABASE_URL_SYNC_FALLBACK:-$DATABASE_URL}}"
           if [ -z "${DATABASE_URL:-}" ] && [ -z "${DATABASE_URL_SYNC:-}" ]; then
-            echo "::warning::RAILWAY_DATABASE_URL not set — skip Railway tick (Aliyun local timer is primary)"
+            echo "::warning::RAILWAY_DATABASE_URL not set — Railway tick SKIPPED (Aliyun local timer is primary)"
+            echo "::notice::生產主路徑應係阿里雲 j18-meeting-tick.timer；GHA 只係雙軌備援"
             exit 0
           fi
           # Guard: refuse obvious internal-only hosts on GHA
@@ -100,6 +97,7 @@ jobs:
   tick-aliyun:
     name: Tick → Aliyun DB
     runs-on: ubuntu-latest
+    timeout-minutes: 180
     if: ${{ vars.ENABLE_MEETING_TICK_ALIYUN != 'false' }}
     steps:
       - uses: actions/checkout@v4
@@ -123,14 +121,25 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_BASE_URL: ${{ secrets.OPENAI_BASE_URL }}
           OPENAI_MODEL: ${{ secrets.OPENAI_MODEL }}
+          # 賽日自動 Form AI：一次補全日，唔使人手填日期
+          MEETING_TICK_AUTO_FORM_AI: "true"
+          FORM_AI_INLINE_MAX_HORSES: "200"
+          FORM_AI_INLINE_MAX_SEC: "3600"
+          FORM_AI_INLINE_MAX_PASSES: "8"
+          FORM_AI_INLINE_CHAIN_ROUNDS: "5"
+          FORM_AI_AUTO_RESTART_COOLDOWN_SEC: "60"
           MEETING_TICK_LOOKBACK_DAYS: ${{ github.event.inputs.lookback_days || '3' }}
           MEETING_TICK_LOOKAHEAD_DAYS: ${{ github.event.inputs.lookahead_days || '3' }}
           MEETING_TICK_MODE: ${{ github.event.inputs.mode || 'all' }}
         run: |
           export DATABASE_URL_SYNC="${DATABASE_URL_SYNC:-$DATABASE_URL}"
           if [ -z "${DATABASE_URL:-}" ] && [ -z "${DATABASE_URL_SYNC:-}" ]; then
-            echo "::warning::ALIYUN_DATABASE_URL not set — skip GHA→Aliyun tick (use server j18-meeting-tick.timer instead)"
+            echo "::warning::ALIYUN_DATABASE_URL not set — GHA→Aliyun tick SKIPPED (速勢/Form AI 不會由本 job 推進)"
+            echo "::notice::請在 GitHub Secrets 設定 ALIYUN_DATABASE_URL，或確認阿里雲 j18-meeting-tick.timer 正在跑（bash scripts/aliyun_tick_doctor.sh）"
             exit 0
+          fi
+          if [ -z "${OPENAI_API_KEY:-}" ]; then
+            echo "::warning::OPENAI_API_KEY not set — Form AI 階段會失敗／跳過，其他同步仍會跑"
           fi
           EXTRA=""
           if [ "${{ github.event.inputs.dry_run || 'false' }}" = "true" ]; then

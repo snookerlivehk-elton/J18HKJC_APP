@@ -4,7 +4,9 @@ from pathlib import Path
 
 from ad_llm_copy import (
     COMMENT_MAX_CHARS,
+    DEFAULT_SOCIAL_SYSTEM_PROMPT,
     DEFAULT_TONE,
+    FEATURED_COMMENT_CANON,
     TONE_HIGH_INTERACTION,
     TONE_PROFESSIONAL,
     AdSocialCopywriter,
@@ -111,7 +113,9 @@ def test_frame_prerace_comment_marks_past_form():
 
     raw = "本場銀亮濠俠以中等步速出閘，走二疊第二位，直路上進展不大，值得留意其走勢是否會有改變。"
     framed = _frame_as_prerace_form_comment(raw)
-    assert framed.startswith("近績")
+    # 唔再強加「近績：」；用「上回」等自然時間線即可
+    assert framed.startswith(("上回", "上仗", "之前"))
+    assert not framed.startswith("近績")
     assert "本場" not in framed[:4]
     assert "出閘" in framed
 
@@ -120,12 +124,61 @@ def test_frame_prerace_comment_marks_past_form():
         "但進一步落後領放馬，值得留意其是否能夠挑戰領放馬"
     )
     out = _humanize_comment(canned, daypart="今晚")
-    assert out.startswith("近績")
+    assert out.startswith(("上回", "上仗", "之前"))
+    assert not out.startswith("近績")
     assert "值得留意其是否能夠挑戰領放馬" not in out
     assert len(out) <= COMMENT_MAX_CHARS
 
-    already = "近績：直路望空後追回，走勢續進。"
+    # 已有「上仗」時間線：唔好再套「近績：」
+    already = "上仗直路望空後追回，走勢續進。"
     assert _frame_as_prerace_form_comment(already) == already
+    # 舊版「近績：」開場要剝走
+    stripped = _frame_as_prerace_form_comment("近績：直路望空後追回，走勢續進。")
+    assert not stripped.startswith("近績")
+
+
+def test_break_template_sameness_rewrites_shang_jin_opens():
+    """三場都「上仗…今仗…」時，開場必須拆散，唔好抄同一骨架。"""
+    from ad_llm_copy import _assign_distinct_angles
+
+    rows = [
+        {
+            "angle": "步速",
+            "comment": (
+                "上仗中等步速起步未幾被逼收慢，居中間之後透出輕勝。"
+                "今仗十一檔起步需早段留守二疊，形勢不差。"
+            ),
+        },
+        {
+            "angle": "走位",
+            "comment": (
+                "上仗在中等步速下早段居後列，末段保持佳勢追入亞軍。"
+                "今仗三檔起步有助取位，可留守後列再衝刺。"
+            ),
+        },
+        {
+            "angle": "恢復",
+            "comment": (
+                "上仗起步觸碰後仍能重奪領先，直路彎加速制勝。"
+                "今仗二檔起步可望沿欄領放，需留意前段消耗。"
+            ),
+        },
+    ]
+    _assign_distinct_angles(rows)
+    comments = [r["comment"] for r in rows]
+    assert len(set(r["angle"] for r in rows)) == 3
+    # 唔應仲係三場都以「上仗」開首
+    assert sum(1 for c in comments if c.startswith("上仗")) <= 1
+    # 開場詞應分散
+    # 唔好再出「標籤：」罐頭開場
+    assert all(not c.startswith(("步速先講", "走位先睇", "末段先論", "路程呢點")) for c in comments)
+    assert sum(1 for c in comments if "出閘一亂" in c or "閘位同直路，先至講得成" in c) == 0
+    assert all(len(c) <= COMMENT_MAX_CHARS for c in comments)
+    assert "短打" in FEATURED_COMMENT_CANON
+    assert "前後對比" in FEATURED_COMMENT_CANON
+    assert "先判斷後補事" in FEATURED_COMMENT_CANON
+    assert "短打" in DEFAULT_SOCIAL_SYSTEM_PROMPT
+    assert FEATURED_COMMENT_CANON in DEFAULT_SOCIAL_SYSTEM_PROMPT or "Canon" in DEFAULT_SOCIAL_SYSTEM_PROMPT
 
 
 def test_parse_llm_json_from_fence():
@@ -167,7 +220,7 @@ def test_build_llm_payload_uses_fused_primary_pool():
 
 def test_normalize_result_appends_footer_and_post_text():
     writer = DummyWriter()
-    long_comment = "這是一段用來測試評述字數上限的近績改寫，" + ("走勢持續推進。" * 6)
+    long_comment = "這是一段用來測試評述字數上限的近績改寫，" + ("走勢持續推進。" * 20)
     data = writer._normalize_result(
         {
             "title": "今晚邊場最有睇頭？",
@@ -352,9 +405,12 @@ def test_normalize_frames_live_sounding_comments():
         },
     )
     comments = [r["comment"] for r in data["featured"]]
-    assert all(c.startswith("近績") for c in comments)
+    # 唔好用「本場」起筆；罐頭收尾要剝走
     assert all("本場" not in c[:6] for c in comments)
     assert "值得留意其是否能夠挑戰領放馬" not in "".join(comments)
+    assert all(not c.startswith(("步速先講", "走位先睇", "末段先論")) for c in comments)
+    # 唔好再被系統強加「近績：」開場
+    assert sum(1 for c in comments if c.startswith("近績")) <= 1
     # 兩場原本同一罐頭收尾，normalize 後唔應完全相同
     assert len(set(comments)) == 3
 
@@ -418,6 +474,8 @@ def test_format_social_post_keeps_full_comment():
     comment = (
         "近績19/10同程1800米在極快步速下早段搶口，最後二百五十米仍能追前甚多得亞軍；"
         "今仗若步速偏快，但末段恢復力有近績支持，唔怕早段稍急。"
+        "另外同程數據顯示其直路續力穩定，賽前可再對照前段節奏與閘位取位會否重現。"
+        "再加上一層：若前段節奏重演，模型觀察會更聚焦末段透力會否再出現。"
     )
     assert len(comment) > COMMENT_MAX_CHARS
     text = format_social_post_text(

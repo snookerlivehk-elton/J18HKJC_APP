@@ -510,13 +510,19 @@ def run_meeting(
     engine = create_engine(DATABASE_URL_SYNC)
     ensure_jobs_table(engine)
 
-    # Cron／inline 預設每輪上限，避免單次 tick 跑滿 100+ 匹被平台殺進程
+    # 預設一次要夠跑完全日（ST≈140 匹）；時間牆避免無限掛死。
+    # 舊預設 40 匹會令覆蓋停在 40/80/120… 永遠「做一半」。
     if max_horses is None:
-        raw = os.getenv("FORM_AI_INLINE_MAX_HORSES", "40")
+        raw = os.getenv("FORM_AI_INLINE_MAX_HORSES", "200")
         max_horses = int(raw) if str(raw).strip() != "" else None
     if max_sec is None:
-        raw_s = os.getenv("FORM_AI_INLINE_MAX_SEC", "1200")
+        raw_s = os.getenv("FORM_AI_INLINE_MAX_SEC", "3600")
         max_sec = float(raw_s) if str(raw_s).strip() != "" else None
+    try:
+        max_passes = int(os.getenv("FORM_AI_INLINE_MAX_PASSES", "8") or 8)
+    except (TypeError, ValueError):
+        max_passes = 8
+    max_passes = max(1, min(max_passes, 20))
 
     hb_interval = float(os.getenv("FORM_AI_HEARTBEAT_SEC", "45") or 45)
     hb_stop = threading.Event()
@@ -606,7 +612,6 @@ def run_meeting(
             )
             return {"ok": False, "error": f"找不到 {racing_date} {course} 排位"}
 
-        horses_left = int(max_horses) if max_horses is not None else None
         _set_progress(
             phase="running",
             race_count=len(race_ids),
@@ -614,7 +619,11 @@ def run_meeting(
             done=0,
             max_horses=max_horses,
             max_sec=max_sec,
-            detail=f"開始 {len(race_ids)} 場（inline；上限 {max_horses or '∞'} 匹／{max_sec or '∞'}s）",
+            max_passes=max_passes,
+            detail=(
+                f"開始 {len(race_ids)} 場（inline；每輪最多 {max_horses or '∞'} 匹／"
+                f"總時限 {max_sec or '∞'}s／最多 {max_passes} 輪直至補齊）"
+            ),
         )
         update_job(
             engine,
@@ -627,86 +636,131 @@ def run_meeting(
         total_done = 0
         total_errors = 0
         n_races = len(race_ids)
-
-        for i, rid in enumerate(race_ids, start=1):
+        passes_ran = 0
+        # 同一 job 內多輪 only_missing：馬匹配額用盡但時間未盡 → 重置配額繼續，
+        # 唔好標 paused 就停（否則作戰室會永遠停在 40/80/120）。
+        for pass_i in range(1, max_passes + 1):
             if max_sec is not None and (time.monotonic() - started_mono) >= float(max_sec):
                 budget_exhausted = True
-                print(f"[budget] max_sec={max_sec} reached — pause for next tick", flush=True)
-                break
-            if horses_left is not None and horses_left <= 0:
-                budget_exhausted = True
-                print(f"[budget] max_horses reached — pause for next tick", flush=True)
+                print(f"[budget] max_sec={max_sec} before pass {pass_i}", flush=True)
                 break
 
-            print(f"[{i}/{n_races}] {rid} …", flush=True)
+            horses_left = int(max_horses) if max_horses is not None else None
+            pass_wrote = 0
+            hit_horse_cap = False
+            passes_ran = pass_i
+            print(
+                f"[pass {pass_i}/{max_passes}] horses_left={horses_left} "
+                f"only_missing={only_missing}",
+                flush=True,
+            )
 
-            def _cb(cur, tot, hno, res, _i=i, _rid=rid):
-                detail = f"{_rid} 馬#{hno} ({cur}/{tot})"
-                _set_progress(
-                    phase="running",
-                    race_index=_i,
-                    race_count=n_races,
-                    race_id=_rid,
-                    horse_done=cur,
-                    horse_total=tot,
-                    horse_no=hno,
-                    done=total_done + int(cur or 0),
-                    detail=detail,
-                )
-                update_job(
-                    engine,
-                    job_id,
-                    status="running",
-                    detail=detail,
-                    progress=dict(hb_progress),
-                )
-
-            try:
-                out = analyst.analyze_race(
-                    rid,
-                    only_missing=only_missing,
-                    max_horses=horses_left,
-                    progress_cb=_cb,
-                )
-                wrote = int(out.get("done") or 0)
-                total_done += wrote
-                total_errors += len(out.get("errors") or [])
-                if horses_left is not None:
-                    horses_left = max(0, horses_left - wrote - len(out.get("errors") or []))
-                if out.get("budget_hit") or (horses_left is not None and horses_left <= 0):
+            for i, rid in enumerate(race_ids, start=1):
+                if max_sec is not None and (time.monotonic() - started_mono) >= float(max_sec):
                     budget_exhausted = True
-                print(
-                    f"  done={out.get('done')} skipped={out.get('skipped')} "
-                    f"errors={len(out.get('errors') or [])}",
-                    flush=True,
-                )
-                for err in out.get("errors") or []:
-                    print(f"  horse_error {err}", flush=True)
-            except Exception as e:
-                total_errors += 1
-                print(f"  FAIL {rid}: {e}", file=sys.stderr, flush=True)
-                traceback.print_exc()
-                detail = f"{rid} 失敗：{e}"
-                _set_progress(
-                    phase="running",
-                    race_index=i,
-                    race_count=n_races,
-                    race_id=rid,
-                    error=str(e),
-                    done=total_done,
-                    detail=detail,
-                )
-                update_job(
-                    engine,
-                    job_id,
-                    status="running",
-                    detail=detail,
-                    progress=dict(hb_progress),
-                )
+                    print(f"[budget] max_sec={max_sec} reached — pause", flush=True)
+                    break
+                if horses_left is not None and horses_left <= 0:
+                    hit_horse_cap = True
+                    print(f"[budget] max_horses chunk done — next pass", flush=True)
+                    break
+
+                print(f"[{i}/{n_races}] {rid} …", flush=True)
+
+                def _cb(cur, tot, hno, res, _i=i, _rid=rid):
+                    detail = f"{_rid} 馬#{hno} ({cur}/{tot}) pass{pass_i}"
+                    _set_progress(
+                        phase="running",
+                        race_index=_i,
+                        race_count=n_races,
+                        race_id=_rid,
+                        horse_done=cur,
+                        horse_total=tot,
+                        horse_no=hno,
+                        done=total_done + int(cur or 0),
+                        pass_index=pass_i,
+                        detail=detail,
+                    )
+                    update_job(
+                        engine,
+                        job_id,
+                        status="running",
+                        detail=detail,
+                        progress=dict(hb_progress),
+                    )
+
+                try:
+                    out = analyst.analyze_race(
+                        rid,
+                        only_missing=only_missing,
+                        max_horses=horses_left,
+                        progress_cb=_cb,
+                    )
+                    wrote = int(out.get("done") or 0)
+                    total_done += wrote
+                    pass_wrote += wrote
+                    total_errors += len(out.get("errors") or [])
+                    if horses_left is not None:
+                        horses_left = max(
+                            0, horses_left - wrote - len(out.get("errors") or [])
+                        )
+                    if out.get("budget_hit") or (
+                        horses_left is not None and horses_left <= 0
+                    ):
+                        hit_horse_cap = True
+                    print(
+                        f"  done={out.get('done')} skipped={out.get('skipped')} "
+                        f"errors={len(out.get('errors') or [])}",
+                        flush=True,
+                    )
+                except Exception as e:
+                    total_errors += 1
+                    print(f"  FAIL {rid}: {e}", file=sys.stderr, flush=True)
+                    traceback.print_exc()
+                    detail = f"{rid} 失敗：{e}"
+                    _set_progress(
+                        phase="running",
+                        race_index=i,
+                        race_count=n_races,
+                        race_id=rid,
+                        error=str(e),
+                        done=total_done,
+                        pass_index=pass_i,
+                        detail=detail,
+                    )
+                    update_job(
+                        engine,
+                        job_id,
+                        status="running",
+                        detail=detail,
+                        progress=dict(hb_progress),
+                    )
+                if budget_exhausted:
+                    break
+                if hit_horse_cap:
+                    break
+                if sleep > 0:
+                    time.sleep(sleep)
+
             if budget_exhausted:
                 break
-            if sleep > 0:
-                time.sleep(sleep)
+            # only_missing 本輪 0 寫入＝已補齊（或無可寫），結束
+            if only_missing and pass_wrote == 0 and not hit_horse_cap:
+                print(f"[pass {pass_i}] nothing left to write — complete", flush=True)
+                budget_exhausted = False
+                break
+            if hit_horse_cap and only_missing and pass_i < max_passes:
+                # 時間尚餘 → 開下一輪，唔標 paused
+                if max_sec is None or (time.monotonic() - started_mono) < float(max_sec) - 15:
+                    print(f"[pass {pass_i}] horse cap — continue next pass", flush=True)
+                    continue
+                budget_exhausted = True
+                break
+            if not only_missing:
+                # 全量重跑只跑一輪
+                break
+            if not hit_horse_cap:
+                break
 
         final = {
             "ok": True,
@@ -719,14 +773,15 @@ def run_meeting(
             "budget_exhausted": budget_exhausted,
             "max_horses": max_horses,
             "max_sec": max_sec,
+            "passes_ran": passes_ran,
             "elapsed_sec": round(time.monotonic() - started_mono, 1),
         }
-        # 預算用盡＝正常暫停（下一 tick only_missing 續跑），唔當 failed
+        # 僅時間牆用盡先 paused；馬匹配額會喺上面多輪消耗乾淨
         st = "paused" if budget_exhausted else ("ok" if total_errors == 0 else "ok_with_errors")
         phase = "paused" if budget_exhausted else "done"
         detail_msg = (
-            f"本輪寫入 {total_done} 匹／{n_races} 場"
-            + ("（達上限，下一 tick 續跑）" if budget_exhausted else f"，錯誤 {total_errors}")
+            f"寫入 {total_done} 匹／{n_races} 場（{passes_ran} 輪）"
+            + ("（達時限，下一 tick 續跑）" if budget_exhausted else f"，錯誤 {total_errors}")
         )
         _set_progress(phase=phase, **final)
         update_job(

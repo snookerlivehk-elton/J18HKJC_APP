@@ -514,11 +514,24 @@ python meeting_tick.py --date YYYY-MM-DD --course ST --dry-run --json
 
 ### 10.4 文案全自動＋每期歸檔回測
 
+#### 精選評述 Canon（以後按呢套出｜`ad_llm_copy.FEATURED_COMMENT_CANON`）
+
+2026-11-29 確認可用嘅定稿聲線（`gen_version` 基線 `2026-11-29.paddock.6`）：
+
+| 場次角色 | 寫法 | 要求 |
+|---|---|---|
+| 短打 | 1 個死點，兩句內收 | 明顯短過其餘兩場 |
+| 前後對比 | 前回…之後／今次… | 重點在轉折，唔報米數流水帳 |
+| 先判斷後補事 | 第一句判斷，再 1–2 個事實 | 判斷先行，事實撑住 |
+
+硬禁：三場都以「近績：」開場；標籤式「XX先講：」；鈎子＋日期＋全程重述＋「數據上／統計上」收尾；貼士／心水用語。  
+改規則：先改 `FEATURED_COMMENT_CANON`／system prompt，再遞增 `SOCIAL_COPY_GEN_VERSION`（tick 會因版本落後自動重產）。
+
 目標檔案（現有）：
 
 - 賽前：`ad_output/social_copy.json`（最新覆蓋）＋ `archive/{date}_{course}/social_*.json`  
 - 賽後：`ad_output/post_race_social_copy.json`／`promo_hits.json` ＋對應 archive  
-- 觸發：`meeting_tick`（`ad_copy_jobs.py`）；冪等看 `*_latest.json` 的 `meeting.batch_id`
+- 觸發：`meeting_tick`（`ad_copy_jobs.py`）；冪等看 `*_latest.json` 的 `meeting.batch_id`＋`gen_version`
 
 **回測要求（已實作 latest＋timestamped）：**
 

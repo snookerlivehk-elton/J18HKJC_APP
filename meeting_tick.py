@@ -104,13 +104,21 @@ AUTO_FORM_AI = (os.getenv("MEETING_TICK_AUTO_FORM_AI", "true") or "true").lower(
     "true",
     "yes",
 )
-# Form AI 自我修復：failed／部分覆蓋後較短冷卻再 only_missing 續跑
+# Form AI 自我修復：failed／部分覆蓋後短冷卻再 only_missing 續跑（賽日自動鏈）
 FORM_AI_AUTO_RESTART_COOLDOWN_SEC = int(
-    os.getenv("FORM_AI_AUTO_RESTART_COOLDOWN_SEC", "300") or 300
+    os.getenv("FORM_AI_AUTO_RESTART_COOLDOWN_SEC", "60") or 60
 )
-FORM_AI_AUTO_RESTART_MAX = int(os.getenv("FORM_AI_AUTO_RESTART_MAX", "8") or 8)
+FORM_AI_AUTO_RESTART_MAX = int(os.getenv("FORM_AI_AUTO_RESTART_MAX", "16") or 16)
 AUTO_SOCIAL_COPY = (
     os.getenv("MEETING_TICK_AUTO_SOCIAL_COPY", "true") or "true"
+).lower() in (
+    "1",
+    "true",
+    "yes",
+)
+# 強制重產賽前精選文案（忽略 archive 冪等）；亦會喺 SOCIAL_COPY_GEN_VERSION 變更時自動重產
+FORCE_SOCIAL_COPY = (
+    os.getenv("MEETING_TICK_FORCE_SOCIAL_COPY", "false") or "false"
 ).lower() in (
     "1",
     "true",
@@ -1289,7 +1297,7 @@ class MeetingTickRunner:
                         racing_date=d,
                         course=c,
                         batch_id=batch_id,
-                        force=self.guards.force,
+                        force=bool(self.guards.force or FORCE_SOCIAL_COPY),
                     )
                     action_rec["ok"] = bool(result.get("ok"))
                     action_rec["result"] = {

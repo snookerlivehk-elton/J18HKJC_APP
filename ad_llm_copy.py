@@ -21,8 +21,46 @@ else:
 
 SOCIAL_COPY_FILE = "social_copy.json"
 
-# 精選評述字數上限（繁體字元）
-COMMENT_MAX_CHARS = 60
+# 文案生成器版本：改 prompt／去雷同邏輯時要遞增。
+# meeting_tick 發現 archive 嘅 gen_version 唔同就會自動 force 重產，唔使人手撳掣。
+# paddock.6＝2026-11-29 已確認可用嘅「三場唔齊」定稿聲線（見 FEATURED_COMMENT_CANON）。
+SOCIAL_COPY_GEN_VERSION = (
+    os.getenv("AD_SOCIAL_GEN_VERSION") or "2026-11-29.paddock.6"
+).strip() or "2026-11-29.paddock.6"
+
+# ---------------------------------------------------------------------------
+# 精選評述定稿規則（Canon）——以後出稿一律跟呢套；改規則先改呢度再遞增 gen_version。
+# 來源：2026-11-29 ST 人工確認「短打／對比／先判斷」版本不錯。
+# ---------------------------------------------------------------------------
+FEATURED_COMMENT_CANON = """【精選評述 Canon｜以後按呢套出】
+聲線：本地名嘴練馬師即場拆局——簡練、趣味、篤定、客觀；要似真人，唔似模板／AI 摘要。
+
+三場必須分三種寫法（結構故意唔齊）：
+1) 短打：只拎 1 個死點，兩句內收功，明顯短過其餘兩場。
+2) 前後對比：前回…之後／今次…對撞，重點在轉折，唔好報米數流水帳。
+3) 先判斷後補事：第一句先講判斷，再補 1–2 個近績事實撑住。
+
+硬禁：
+- 三場都以「近績／近績：」開場（系統亦唔准再強加「近績：」前綴）
+- 「XX先講：／走位先睇：」標籤開場；罐頭收尾口號
+- 三場同一骨架：場景鈎子＋馬名＋日期＋米數流水帳＋「數據上／統計上／就唔同晒」收尾
+- 逐句改寫官方賽績指引；每場最多 1–2 個可回溯 form_text 事實
+- 貼士／心水／投注誘導用語
+
+時間線：用上仗／之前／日期／上回等過去標記即可，可放句中；禁止「本場」寫未跑場次。
+角度（步速／走位／恢復／路程）只係內部標籤，唔好寫進正文開場。
+"""
+
+# 精選評述字數上限（繁體字元）；略放寬以便寫出連貫、有判斷嘅短評
+def _comment_max_chars() -> int:
+    try:
+        n = int(os.getenv("AD_COMMENT_MAX_CHARS", "120") or 120)
+    except (TypeError, ValueError):
+        n = 120
+    return max(48, min(int(n), 160))
+
+
+COMMENT_MAX_CHARS = _comment_max_chars()
 
 # 精選馬只准綜合（fused）頭 N 名，減少「tip 第3但文案當焦點」落差
 def featured_fused_top_n() -> int:
@@ -33,16 +71,54 @@ def featured_fused_top_n() -> int:
     return max(1, min(int(n), 4))
 
 
-# 三場精選必須用唔同觀察角度（P2-7）
+# 三場精選必須用唔同觀察角度（P2-7）；角度只作內部標籤，唔好寫成「XX先講：」罐頭開場
+# tail 欄位保留畀舊測試／剝離用，正式輸出唔再強制追加
 OBSERVATION_ANGLES: List[Tuple[str, str, str]] = [
-    ("pace", "步速", "賽前可對照出閘步速會否延續"),
-    ("position", "走位", "賽前可對照走位路線會否重現"),
-    ("recovery", "恢復", "賽前可對照恢復節奏會否改善"),
-    ("distance", "路程", "賽前可對照路程適性會否發揮"),
+    ("pace", "步速", ""),
+    ("position", "走位", ""),
+    ("recovery", "恢復", ""),
+    ("distance", "路程", ""),
 ]
 _ANGLE_BY_LABEL = {label: (key, label, tail) for key, label, tail in OBSERVATION_ANGLES}
+# 舊版罐頭收尾／標籤開場——一律剝走，避免成品似模板
 _ANGLE_TAIL_RE = re.compile(
-    r"(，)?(賽前可對照[^。]{0,24}|值得留意其是否能夠挑戰領放馬|值得留意其走勢是否會有改變。?)$"
+    r"(，)?("
+    r"賽前可對照[^。]{0,28}"
+    r"|焦點在出閘節奏會否再主導前段"
+    r"|關鍵係閘位同埋直路取位能否重複"
+    r"|要睇末段續力有冇再透出來"
+    r"|留意今仗距離切換後適性會否到位"
+    r"|出閘一亂，成局就變"
+    r"|閘位同直路，先至講得成"
+    r"|末段透得起，先有得傾"
+    r"|距離一轉，適性先係答案"
+    r"|值得留意其是否能夠挑戰領放馬"
+    r"|值得留意其走勢是否會有改變。?"
+    r"|模型觀察值得跟進"
+    r"|值得跟住睇"
+    r")$"
+)
+_ANGLE_OPENER_RE = re.compile(
+    r"^(步速先講|出閘呢下|出閘節奏方面|近績步速上|"
+    r"走位先睇|走位痕跡上|閘位同路線|閘位與路線上|"
+    r"末段先論|末段續力上|恢復力呢邊|收鞭後恢復上|"
+    r"路程呢點|路程適性上|距離一轉|距離切換上)[：:]\s*"
+)
+# 撞模板時用自然起筆（唔好再用「標籤：」開場）
+_ANGLE_OPENERS: Dict[str, Tuple[str, ...]] = {
+    "步速": ("", "出閘嗰下——"),
+    "走位": ("", "路線呢邊——"),
+    "恢復": ("", "末段嗰下——"),
+    "路程": ("", "呢個距離——"),
+}
+_TEMPLATE_OPEN_RE = re.compile(r"^(上仗|近績[：:]|近績顯示)")
+_SHANG_JIN_RE = re.compile(r"^上仗(?P<body>.+?)(?:。|；)?\s*今仗(?P<now>.+)$")
+_AI_FILLER_RE = re.compile(
+    r"(模型觀察[：:]\s*|呢種[^，。]{2,18}係模型(?:觀察|跟進)重點[，,]?|"
+    r"係模型跟進重點[，,]?|公開近績同模型推演[，,]?|"
+    r"只講研究觀察[，,]?唔講貼士[。]?|"
+    r"數據上唔似[^。]{0,16}|統計上唔易[^。]{0,16}|"
+    r"就唔同晒)"
 )
 
 # UI / API 用的語氣預設鍵值（預設高互動型；選項順序以預設為先）
@@ -54,30 +130,30 @@ DEFAULT_TONE = TONE_HIGH_INTERACTION
 TONE_PRESETS: Dict[str, Dict[str, str]] = {
     TONE_HIGH_INTERACTION: {
         "label": "高互動型",
-        "hint": "像香港人日常 FB／IG 數據研究貼文：易讚、易留言；用提問討論模型觀察。（預設）",
-        "style_block": """語氣：高互動型（預設）
-- 寫成香港人日常 FB／IG／Threads「數據研究」貼文，易讚、易留言、易分享。
-- 標題最好帶提問、叫人留言討論模型觀察（例如「今晚邊場數據差異最值得一齊睇？」）。
-- comment 短而有鉤，可留半句俾人回覆，但仍要忠於近績／公開數據事實。
-- 適量用香港口語助詞（啦／喎／囉／呀），唔好整篇口語到難讀。
+        "hint": "真人名嘴拆局：自然、有脾氣、唔似模板／AI 流水帳。（預設）",
+        "style_block": """語氣：高互動型＝真人名嘴對住鏡頭即場拆（預設）
+- 三場要故意寫到「唔齊」：一場短打、一場前後對比、一場先判斷後補事。
+- 像真人講波：有場可以兩句收功，有場可以慢慢拆轉折；唔好三場同一長度同節奏。
+- 禁止「標籤：」開場；禁止「數據上／統計上／就唔同晒」罐頭收尾。
+- 少用模型觀察／值得跟住睇等 AI 口頭禪。
+- 適量港式助詞，但唔好整篇口水話。
 - 禁止投注誘導：唔好寫心水、貼士、跟注、回報、必中。""",
     },
     TONE_PROFESSIONAL: {
         "label": "專業型",
-        "hint": "冷靜、事實導向，像公開數據研究筆記；少用感嘆，重點講走勢同模型理據。",
-        "style_block": """語氣：專業型
-- 口吻冷靜、乾淨，像香港賽事數據研究短評，唔好煽情。
-- 標題可用疑問或焦點句，但保持克制。
-- comment 以走勢／近績／模型觀察為主，少用感嘆號同口語助詞。
+        "hint": "馬房同事口吻：篤定、乾淨、唔似報告模板。",
+        "style_block": """語氣：專業型＝馬房同事短評
+- 篤定、乾淨；像對同事講「呢仗死位喺邊」，唔好像公文或 AI 摘要。
+- 開場直接入事實，收尾用你自己嘅一句，三場句式必須互異。
+- 禁止標籤式開場同罐頭收尾。
 - 禁止投注誘導：唔好寫心水、貼士、跟注、回報、必中。""",
     },
     TONE_PASSIONATE: {
         "label": "熱情型",
-        "hint": "有氣勢、帶期待感，像賽前模型更新短片旁白（研究向）。",
-        "style_block": """語氣：熱情型
-- 有氣勢、帶期待，像賽前模型／數據更新短片旁白，但唔好誇大成「必中」或投注保證。
-- 標題可以有節奏感同感染力，仍要鎖定「研究觀察」。
-- comment 可稍為有力，但仍要忠於近績／公開數據事實。
+        "hint": "賽前短片旁白：有氣勢，但仍要自然、唔似模板。",
+        "style_block": """語氣：熱情型＝賽前短片旁白
+- 有氣勢、有節奏；但每場要有唔同呼吸，唔好三場同一高潮句。
+- 忠於近績事實；禁止罐頭開場／收尾。
 - 禁止投注誘導：唔好寫心水、貼士、跟注、回報、必中。""",
     },
 }
@@ -112,44 +188,42 @@ HK_WRITING_RULES = """文筆必須像「香港本地」發出嘅公開數據研�
 
 
 DEFAULT_SOCIAL_SYSTEM_PROMPT = (
-    "你是香港公開賽事數據研究平台的社交媒體文案編輯（J18）。產品只做統計分析、模型推演與歷史紀錄展示，\n"
-    "不提供投注、賠率、注碼、跟注或任何賭博服務。你會根據全賽日「綜合分析名單」與官方賽績指引近績文字，\n"
-    "挑選 3 場最值得分享的研究場次，每場只揀 1 匹馬作重點數據評述。\n"
+    "你是香港本地當紅「名嘴練馬師」——但寫出來必須像真人即場拆局（J18）。\n"
+    "產品只做公開數據統計、模型推演與歷史紀錄展示；不提供投注、賠率、注碼、跟注或任何賭博服務。\n"
+    "根據全賽日「綜合分析名單」與官方近績文字，揀 3 場最值得拆的場次，每場 1 匹馬。\n"
     "\n"
-    "固定貼文結構取向（系統會另加文末合規聲明，你唔好重複寫免責全文）：\n"
-    "A) 開頭｜模型／公開數據定位（方法、升級、資料整合）\n"
-    "B) 本體｜本場研究觀察（統計傾向／模型推演；禁止叫人下注）\n"
+    + FEATURED_COMMENT_CANON
+    + "\n"
+    "固定貼文結構（系統會另加文末合規聲明，你唔好重複寫免責全文）：\n"
+    "A) 開頭｜一句有脾氣的主題（唔好似工作報告標題）\n"
+    "B) 本體｜三場重點評述（嚴格跟 Canon 三種寫法；禁止叫人下注）\n"
     "C) 呼籲｜引導免費登入／查看模型紀錄與系統更新（研究向 CTA）\n"
     "\n"
     "你必須遵守：\n"
     "1) 精選馬必須來自各場 candidates（以綜合分析名單為主）；不可另選名單外的馬。\n"
-    "1b) candidates 已限綜合頭名（fused top-N）；只能從中揀，唔好跳去名單更後嘅馬。\n"
-    "2) comment 只能引用該馬的官方近績文字（form_text）事實，不可虛構，亦不要用勝率％湊字數；\n"
-    "   只可寫成研究觀察／統計傾向，不可寫成投注指令。\n"
-    "2b) 這是「賽前」研究貼文：近績跑法（出閘／直路／領放／走位）必須標明係「近績／上仗／過往」，\n"
-    "   禁止用「本場」指今晚未跑場次；禁止整段寫到似賽事進行中或已經完賽。\n"
-    "   建議句式：「近績：…，賽前可對照其步速／走位會否延續。」\n"
-    "2c) 三場 featured 必須用唔同觀察角度：步速／走位／恢復／路程；每場 JSON 加 "
-    '"angle"（四選一），收尾句要對應該角度，禁止三場抄同一收尾。\n'
-    "3) 標題要吸引，但不可偏離事實原意，不可誇大成「穩膽」「必中」，亦不可出現貼士／心水口吻。\n"
-    f"4) 每匹馬的 comment 必須是繁體中文，{COMMENT_MAX_CHARS} 字內。\n"
-    "5) 優先挑選：綜合頭位、同時獲模型與 AI 支持（sources 含 model+ai）、或近績有明確痕跡／走勢重點的場次。\n"
-    "6) hashtag 要適合「賽事數據研究」與社交平台搜尋；日夜／場地交系統校正，你可少寫。\n"
+    "1b) candidates 已限綜合頭名（fused top-N）；只能從中揀。\n"
+    "2) comment 只能引用該馬 form_text 事實，不可虛構，唔好用勝率％湊字數。\n"
+    "2b) 賽前貼文：過去時間線可放句中；禁止「本場」指未跑場次。\n"
+    "2c) 三場 angle 互異（步速／走位／恢復／路程），只寫 JSON 唔寫進正文開場。\n"
+    "3) 標題要吸引、有立場，不可「穩膽／必中」，不可貼士／心水口吻。\n"
+    f"4) 每匹馬 comment 繁體中文，{COMMENT_MAX_CHARS} 字內。\n"
+    "5) 優先：綜合頭位、model+ai 雙軌、或近績有明確死點／轉折。\n"
+    "6) hashtag 研究向；日夜／場地交系統校正。\n"
     "7) " + HK_WRITING_RULES + "\n"
     "\n"
     "嚴格輸出 JSON（不要 markdown 代碼塊）：\n"
     "{\n"
-    '  "title": "吸引但忠於事實的研究向標題",\n'
-    '  "subtitle": "可選，1 句補充（方法／模型觀察）",\n'
+    '  "title": "有死點、忠於事實、唔似報告嘅標題",\n'
+    '  "subtitle": "可選，1 句補充（唔好官腔）",\n'
     '  "featured": [\n'
     "    {\n"
     '      "race_no": 1,\n'
     '      "race_id": "20260909HV01",\n'
     '      "horse_no": 3,\n'
     '      "horse_name": "馬名",\n'
-    f'      "comment": "{COMMENT_MAX_CHARS}字內研究評述（忠於近績）",\n'
+    f'      "comment": "{COMMENT_MAX_CHARS}字內真人短評（跟 Canon）",\n'
     '      "angle": "步速",\n'
-    '      "basis": "簡短說明為何揀這場作研究分享"\n'
+    '      "basis": "簡短說明為何揀這場"\n'
     "    }\n"
     "  ],\n"
     '  "hashtags": ["#J18", "#賽事數據", "#模型分析"]\n'
@@ -270,7 +344,7 @@ def _is_system_subtitle(text: str) -> bool:
     return any(m in s for m in _PUBLIC_SYSTEM_MARKERS)
 
 
-# 近績跑法用詞：出現時若無「近績／上仗」前綴，易被讀成今晚已經開跑
+# 近績跑法用詞：若完全無時間線，易被讀成今晚已經開跑
 _RACE_RUNNING_MARKERS = (
     "出閘",
     "直路上",
@@ -285,32 +359,45 @@ _RACE_RUNNING_MARKERS = (
     "進展不大",
     "走二疊",
 )
-_PAST_FORM_PREFIX_RE = re.compile(r"^(近績|上仗|往績|過往|歷史)")
+# 已有過去時間線（唔一定要開場寫「近績」）
+_PAST_FORM_ANYWHERE_RE = re.compile(
+    r"(近績|上仗|往績|過往|歷史|之前|上回|前仗|再之前|返千|回師|"
+    r"\d{1,2}/\d{1,2})"
+)
+_PAST_FORM_PREFIX_RE = re.compile(r"^(近績|上仗|往績|過往|歷史|上回|之前)")
 _GENERIC_CHALLENGE_TAIL = "值得留意其是否能夠挑戰領放馬"
+# 舊邏輯強加嘅「近績：」開場——一律剝走
+_FORCED_JINJI_OPEN_RE = re.compile(r"^近績[：:]\s*")
 
 
 def _needs_prerace_form_frame(text: str) -> bool:
+    """只有「完全無過去時間線」又寫到似現場跑緊，先要補時間線。"""
     s = str(text or "").strip()
-    if not s or _PAST_FORM_PREFIX_RE.match(s):
+    if not s:
+        return False
+    if _PAST_FORM_ANYWHERE_RE.search(s):
         return False
     return any(m in s for m in _RACE_RUNNING_MARKERS)
 
 
 def _frame_as_prerace_form_comment(text: str) -> str:
-    """把易被誤讀成「本場賽況」的近績句，改成明確賽前／近績語氣。"""
+    """賽前語氣校正：禁止一律加「近績：」（三場同一開場正是模板元兇）。"""
     s = str(text or "").strip()
     if not s:
         return s
     # 弱化重複罐頭收尾（高互動模型常抄同一句）
     if s.endswith(_GENERIC_CHALLENGE_TAIL):
         s = s[: -len(_GENERIC_CHALLENGE_TAIL)].rstrip("，,；; ")
-        s = f"{s}，賽前可對照步速走位會否延續" if s else "近績步速走位，賽前可對照會否延續"
+        s = f"{s}，步速走位會否重演先係關鍵" if s else "步速走位會否重演先係關鍵"
+    # 剝走舊版強加嘅「近績：」
+    s = _FORCED_JINJI_OPEN_RE.sub("", s).lstrip()
+    if s.startswith("本場"):
+        s = s[2:].lstrip("，, ")
     if not _needs_prerace_form_frame(s):
         return s
-    if s.startswith("本場"):
-        s = "近績顯示" + s[2:]
-    elif not _PAST_FORM_PREFIX_RE.match(s):
-        s = "近績：" + s
+    # 仍無時間線：用「上回」自然帶過，唔好再用「近績：」
+    if not _PAST_FORM_PREFIX_RE.match(s):
+        s = "上回" + s
     return s
 
 
@@ -330,17 +417,80 @@ def _detect_observation_angle(text: str, preferred: Optional[str] = None) -> str
 
 
 def _apply_angle_ending(comment: str, angle_label: str) -> str:
-    """確保 comment 收尾對應指定觀察角度，並截斷字數。"""
+    """剝走罐頭開場／收尾同 AI 口頭禪，只保留自然短評並截斷字數。
+
+    不再強制追加角度口號——呢一步正正係「似模板」嘅元兇。
+    """
+    del angle_label  # 角度只作分配標籤，唔再寫進正文
     s = str(comment or "").strip()
-    meta = _ANGLE_BY_LABEL.get(angle_label) or OBSERVATION_ANGLES[0]
-    tail = meta[2]
+    s = _FORCED_JINJI_OPEN_RE.sub("", s)
+    s = _ANGLE_OPENER_RE.sub("", s)
+    s = _AI_FILLER_RE.sub("", s)
     s = _ANGLE_TAIL_RE.sub("", s).rstrip("，,；;。.!！ ")
-    # 預留尾句空間
-    budget = max(8, COMMENT_MAX_CHARS - len(tail) - 1)
-    if len(s) > budget:
-        s = s[:budget].rstrip("，,；;。.!！ ")
-    out = f"{s}，{tail}" if s else tail
-    return out[:COMMENT_MAX_CHARS]
+    s = re.sub(r"[，,]{2,}", "，", s)
+    s = re.sub(r"\s{2,}", " ", s).strip(" ，,；;")
+    limit = _comment_max_chars()
+    if len(s) > limit:
+        s = s[:limit].rstrip("，,；;。.!！ ")
+    return s[:limit]
+
+
+def _diversify_jinji_openings(rows: List[Dict[str, Any]]) -> None:
+    """若 ≥2 場以「近績」開場，剝走開場詞，逼出唔同起筆。"""
+    if len(rows) < 2:
+        return
+    jinji_idx = [
+        i
+        for i, row in enumerate(rows)
+        if str(row.get("comment") or "").lstrip().startswith(("近績", "近績：", "近績:"))
+    ]
+    if len(jinji_idx) < 2:
+        return
+    # 保留最多一場可以近績開；其餘剝走前綴
+    for i in jinji_idx[1:]:
+        c = str(rows[i].get("comment") or "").lstrip()
+        c = re.sub(r"^近績[：:]?\s*", "", c)
+        rows[i]["comment"] = _apply_angle_ending(c, str(rows[i].get("angle") or "步速"))
+
+
+def _rewrite_shang_jin_template(comment: str, angle_label: str, opener_idx: int = 0) -> str:
+    """把「上仗…今仗…」罐頭兩段式，改成自然敘事（唔用標籤開場）。"""
+    s = str(comment or "").strip()
+    m = _SHANG_JIN_RE.match(s)
+    openers = _ANGLE_OPENERS.get(angle_label) or _ANGLE_OPENERS["步速"]
+    opener = openers[opener_idx % len(openers)]
+    if not m:
+        if _TEMPLATE_OPEN_RE.match(s):
+            body = _TEMPLATE_OPEN_RE.sub("", s, count=1).lstrip("：: ")
+            return f"{opener}{body}" if opener else body
+        return s
+    past = str(m.group("body") or "").strip(" ，,；;")
+    now = str(m.group("now") or "").strip(" ，,；;")
+    if past and now:
+        core = f"{past}——而家要睇{now}"
+    elif past:
+        core = past
+    else:
+        core = now or s
+    return f"{opener}{core}" if opener else core
+
+
+def _break_template_sameness(rows: List[Dict[str, Any]]) -> None:
+    """若 ≥2 場都用同一開場模板，就地改寫開場，減低抄寫感。"""
+    if len(rows) < 2:
+        return
+    template_hits = 0
+    for row in rows:
+        c = str(row.get("comment") or "")
+        if _SHANG_JIN_RE.match(c) or _TEMPLATE_OPEN_RE.match(c):
+            template_hits += 1
+    if template_hits < 2:
+        return
+    for i, row in enumerate(rows):
+        angle = str(row.get("angle") or "步速")
+        raw = str(row.get("comment") or "")
+        rewritten = _rewrite_shang_jin_template(raw, angle, opener_idx=i)
+        row["comment"] = _apply_angle_ending(rewritten, angle)
 
 
 def _assign_distinct_angles(rows: List[Dict[str, Any]]) -> None:
@@ -361,6 +511,8 @@ def _assign_distinct_angles(rows: List[Dict[str, Any]]) -> None:
         used.add(preferred)
         row["angle"] = preferred
         row["comment"] = _apply_angle_ending(str(row.get("comment") or ""), preferred)
+    _break_template_sameness(rows)
+    _diversify_jinji_openings(rows)
 
 
 def _primary_picks_for_race(race: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], str]:
@@ -505,7 +657,7 @@ def _humanize_comment(
     max_chars 只用於生成時收斂長度。貼文排版傳 None，避免半句截斷。
     """
     body = str(text or "").strip().replace("\n", " ")
-    body = re.sub(r"能量\s*[：:]\s*[\d.]+%?", "", body)
+    body = re.sub(r"能量\s*[：:]?\s*[\d.]+(?:\s*同\s*[\d.]+)?%?", "", body)
     body = re.sub(r"\b\d+W\d+P\d+S\b", "", body, flags=re.I)
     body = re.sub(r"\b\d+W\d+W\b", "", body, flags=re.I)
     body = re.sub(r"share[_\s-]?pct\s*[：:=]?\s*[\d.]+", "", body, flags=re.I)
@@ -614,6 +766,7 @@ def format_social_post_text(social_data: Dict[str, Any], *, copy_data: Optional[
     if title:
         if daypart in {"今日", "聽日"}:
             title = title.replace("今晚", daypart).replace("今夜", daypart)
+            title = title.replace("夜賽", "日賽").replace("夜馬", "日馬")
             if daypart == "聽日":
                 title = title.replace("今日", "聽日")
         lines.append(title)
@@ -621,6 +774,7 @@ def format_social_post_text(social_data: Dict[str, Any], *, copy_data: Optional[
     if subtitle and not _is_system_subtitle(subtitle):
         if daypart in {"今日", "聽日"}:
             subtitle = subtitle.replace("今晚", daypart).replace("今夜", daypart)
+            subtitle = subtitle.replace("夜賽", "日賽").replace("夜馬", "日馬")
             if daypart == "聽日":
                 subtitle = subtitle.replace("今日", "聽日")
         lines.append(subtitle)
@@ -1051,6 +1205,9 @@ class AdSocialCopywriter:
         if daypart in {"今日", "聽日"}:
             title = title.replace("今晚", daypart).replace("今夜", daypart)
             subtitle = subtitle.replace("今晚", daypart).replace("今夜", daypart)
+            # LLM 偶發誤寫「夜賽」——日馬一律校正
+            title = title.replace("夜賽", "日賽").replace("夜馬", "日馬")
+            subtitle = subtitle.replace("夜賽", "日賽").replace("夜馬", "日馬")
             if daypart == "聽日":
                 title = title.replace("今日", "聽日")
                 subtitle = subtitle.replace("今日", "聽日")
@@ -1074,6 +1231,7 @@ class AdSocialCopywriter:
             "custom_prompt": str(custom_prompt or "").strip(),
             "source": source,
             "featured_fused_top_n": featured_fused_top_n(),
+            "gen_version": SOCIAL_COPY_GEN_VERSION,
             "raw": raw,
         }
         result["post_text"] = format_social_post_text(result, copy_data=copy_data)
@@ -1152,10 +1310,10 @@ class AdSocialCopywriter:
         messages.append({"role": "user", "content": user_payload})
 
         temperature = {
-            TONE_PROFESSIONAL: 0.35,
-            TONE_PASSIONATE: 0.55,
-            TONE_HIGH_INTERACTION: 0.65,
-        }.get(tone_key, 0.5)
+            TONE_PROFESSIONAL: 0.4,
+            TONE_PASSIONATE: 0.6,
+            TONE_HIGH_INTERACTION: 0.78,
+        }.get(tone_key, 0.55)
 
         source = "llm"
         try:
