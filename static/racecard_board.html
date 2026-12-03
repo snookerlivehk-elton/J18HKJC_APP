@@ -7,6 +7,18 @@
       try {
         var t = localStorage.getItem("j18-racecard-theme");
         if (t === "dark") document.documentElement.setAttribute("data-theme", "dark");
+        if (window.matchMedia("(min-width: 768px)").matches) {
+          document.documentElement.classList.add("is-desk");
+        }
+        var desk = window.matchMedia("(min-width: 768px)").matches;
+        var id = localStorage.getItem("j18-auth-user-v1") || "guest";
+        var all = JSON.parse(localStorage.getItem("j18-member-prefs-v1") || "{}");
+        var font = all && all[id] && all[id].font;
+        var raw = font && font[desk ? "desk" : "phone"];
+        var level = (raw == null || raw === "") ? (desk ? 2 : 0) : Number(raw);
+        if (!isFinite(level)) level = desk ? 2 : 0;
+        level = Math.max(0, Math.min(2, Math.round(level)));
+        document.documentElement.style.setProperty("--ui-scale", String(1 + level * 0.1));
       } catch (e) {}
     })();
   </script>
@@ -65,7 +77,7 @@
       /* 須 ≥ 媒體按鈕 55px，否則頂／底邊會横切電視／收音機圖標 */
       height: 56px; padding: 0 10px;
       background: linear-gradient(180deg, #4a6a90 0%, var(--nav-2) 100%);
-      color: #fff; z-index: 60;
+      color: #fff; z-index: 300;
       position: relative;
       overflow: visible;
     }
@@ -410,17 +422,40 @@
       .topbar-menu .menu-theme .theme-track::before,
       .topbar-menu .menu-theme .theme-thumb { transition: none; }
     }
-    /* 馬匹列表／水位彈窗內容等比例縮放；水位殼本身不 zoom，避免 top 對齊被放大帶偏 */
+    /* 字體縮放：膠囊保持原尺寸，避免兩個膠囊同時展開時撐破 782 欄寬。
+       水位殼本身不 zoom，避免 top 對齊被放大帶偏。 */
+    .topbar,
+    .anno,
+    .subhead,
+    .time-scrub,
+    .horse-sheet,
+    .speed-map-sheet,
+    .cal-sheet {
+      zoom: var(--ui-scale, 1);
+    }
+    .anno,
+    .subhead,
+    .time-scrub {
+      width: 100%;
+    }
+    .horse-sheet,
+    .speed-map-sheet {
+      width: calc(100% / var(--ui-scale, 1));
+      height: calc(100% / var(--ui-scale, 1));
+    }
+    .cal-sheet {
+      width: min(calc(342px / var(--ui-scale, 1)), calc(100% / var(--ui-scale, 1)));
+    }
     #boardMain,
     #waterSheetZoom {
       transform-origin: top left;
-      zoom: var(--list-zoom, 1);
+      zoom: var(--ui-scale, 1);
     }
     @supports not (zoom: 1) {
       #boardMain,
       #waterSheetZoom {
-        transform: scale(var(--list-zoom, 1));
-        width: calc(100% / var(--list-zoom, 1));
+        transform: scale(var(--ui-scale, 1));
+        width: calc(100% / var(--ui-scale, 1));
       }
     }
 
@@ -1340,12 +1375,238 @@
     }
 
     /* 表格區殼：表體 + 馬匹詳情彈層同尺寸 */
+    .desk-row {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .desk-pane { display: none; }
     .board-shell {
       flex: 1 1 auto;
       min-height: 0;
       position: relative;
       display: flex;
       flex-direction: column;
+    }
+    /* 寬於手機：左右各最多 782（兩個膠囊同時展開的寬度），中間留 4px */
+    @media (min-width: 768px) {
+      body { max-width: 1568px; }
+      .desk-row {
+        flex-direction: row;
+        align-items: stretch;
+        gap: 0;
+        background: var(--page);
+      }
+      .board-shell {
+        flex: 1 1 782px;
+        width: auto;
+        max-width: 782px;
+        min-width: 0;
+      }
+      .desk-pane {
+        display: block;
+        position: relative;
+        flex: 1 1 782px;
+        width: auto;
+        min-width: 0;
+        max-width: 782px;
+        min-height: 0;
+        margin-left: 4px;
+        background: transparent;
+        overflow: hidden;
+      }
+      .desk-pane.is-idle {
+        flex: 0 0 0px;
+        width: 0;
+        max-width: 0;
+        margin-left: 0;
+      }
+      /* 右欄：正Q 在上、圖例居中、位置Q 在下。連贏絕對鋪滿右欄，不參與撐高。 */
+      html.is-desk .desk-qin {
+        position: absolute;
+        inset: 0;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        background: #eef1f5;
+      }
+      html.is-desk .desk-qin[hidden] { display: none !important; }
+      /* 彈層蓋住右欄時藏起連贏，但留著佔位，避免整欄高度被抽走後反覆重排 */
+      html.is-desk .desk-pane.is-sheet .desk-qin {
+        visibility: hidden;
+        pointer-events: none;
+      }
+      html.is-desk .desk-qin-zoom {
+        flex: 1 1 auto;
+        min-height: 0;
+        min-width: 0;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      html.is-desk .desk-qin .qin-panel {
+        flex: 1 1 0;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        border-top: 0;
+        padding: 0;
+        overflow: hidden;
+      }
+      html.is-desk .desk-qin .qin-block {
+        flex: 1 1 0;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      /* 預設不滾。20 匹及以上才左右上下拉；15–19 只橫拉。 */
+      html.is-desk .desk-qin .qin-x {
+        flex: 1 1 0;
+        min-height: 0;
+        max-height: none !important;
+        overflow: hidden;
+      }
+      html.is-desk .desk-qin .qin-x.is-qin-pan {
+        overflow: auto;
+      }
+      html.is-desk .desk-qin .qin-x.is-qin-xonly {
+        overflow-x: auto;
+        overflow-y: hidden;
+      }
+      html.is-desk .desk-qin .qin-legend {
+        flex: 0 0 auto;
+      }
+      html.is-desk .desk-qin .qin-corner-lab {
+        cursor: default;
+        text-align: center;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: .04em;
+        color: #fff;
+        background: #5b8fc7;
+      }
+    }
+    /* 電腦彈層跟水位一樣：外壳不 zoom、貼滿右欄；字體放大在 .sheet-zoom，名單在內部滾 */
+    html.is-desk .desk-pane > .horse-sheet,
+    html.is-desk .desk-pane > .water-sheet,
+    html.is-desk .desk-pane > .speed-map-sheet,
+    html.is-desk .desk-pane > .cal-overlay {
+      position: absolute;
+      inset: 0 !important;
+      zoom: 1 !important;
+      width: 100% !important;
+      height: 100% !important;
+      max-height: none !important;
+      margin: 0;
+      animation: none;
+      overflow: hidden;
+      box-sizing: border-box;
+    }
+    .sheet-zoom { display: contents; }
+    html.is-desk .desk-pane .sheet-zoom {
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 auto;
+      align-self: stretch;
+      min-height: 0;
+      width: 100%;
+      height: 100%;
+      zoom: var(--ui-scale, 1);
+      overflow: hidden;
+      box-sizing: border-box;
+    }
+    html.is-desk .desk-pane #raceCalSheet .sheet-zoom {
+      overflow: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+    html.is-desk .desk-pane .horse-sheet-body,
+    html.is-desk .desk-pane .speed-map-body,
+    html.is-desk .desk-pane .famous-tips-sheet-body,
+    html.is-desk .desk-pane .tip-record-sheet-body,
+    html.is-desk .desk-pane .synth-review-sheet-body,
+    html.is-desk .desk-pane .jt-collab-sheet-body,
+    html.is-desk .desk-pane .payout-detail-body,
+    html.is-desk .desk-pane .col-sort-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      max-height: none !important;
+      overflow: auto;
+      overscroll-behavior: contain;
+    }
+    html.is-desk .desk-pane .col-sort-list {
+      max-height: none;
+      min-height: 0;
+    }
+    html.is-desk .desk-pane > .cal-overlay {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: flex-start;
+      padding: 0 !important;
+      background: var(--page);
+    }
+    html.is-desk .desk-pane > .cal-overlay .cal-sheet {
+      zoom: 1 !important;
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 auto;
+      width: 100% !important;
+      max-width: none !important;
+      height: 100% !important;
+      max-height: none !important;
+      min-height: 0;
+      margin: 0;
+      padding: 0;
+      border-radius: 0;
+      box-shadow: none;
+      overflow: hidden;
+      box-sizing: border-box;
+    }
+    html.is-desk .desk-pane .cal-sheet .sheet-zoom {
+      padding: 12px 14px;
+    }
+    html.is-desk .desk-pane .payout-detail-sheet .sheet-zoom {
+      padding: 0;
+    }
+    html.is-desk .desk-pane .payout-detail-head,
+    html.is-desk .desk-pane .payout-detail-body {
+      border-radius: 0;
+    }
+    /* 電腦：兩個膠囊同時展開。綜合指數按內容收緊，號碼不拉开 */
+    html.is-desk .capsule[data-capsule="index"] {
+      flex: 0 0 auto;
+      width: max-content;
+      max-width: 100%;
+    }
+    html.is-desk .capsule[data-capsule="index"] .capsule-body {
+      justify-content: flex-start;
+      flex: 0 0 auto;
+    }
+    html.is-desk .capsule[data-capsule="payout"] {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    /* 右欄彈層把左欄擠窄時，馬匹橫滑容器跟著左欄變窄，列寬不縮。
+       裝得下的列留在容器裡，裝不下的左右滑出來。 */
+    html.is-desk .board-horses,
+    html.is-desk .board-x {
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
+    }
+    /* 底部走位圖在左欄內鋪滿，不再橫滑 */
+    html.is-desk .board-speed-map-body {
+      overflow-x: hidden;
+    }
+    html.is-desk .board-speed-map-body img {
+      width: 100% !important;
+      max-width: 100% !important;
     }
     /* 縱向：board-wrap；橫向馬匹：board-x；連贏／走位圖在 board-x 外，左右滑互不干擾 */
     .board-wrap {
@@ -1439,6 +1700,11 @@
     .board-shell.is-water-open #board,
     .board-shell.is-speed-map-open #board {
       overflow: hidden;
+    }
+    /* 電腦上水位在右側，左邊排位頁仍可上下滑 */
+    html.is-desk .board-shell.is-water-open #board {
+      overflow-x: clip;
+      overflow-y: auto;
     }
     .water-sheet,
     .speed-map-sheet {
@@ -4760,7 +5026,7 @@
       text-align: center;
       vertical-align: middle;
       padding: 0;
-      height: var(--qin-cell);
+      height: var(--qin-row-h, var(--qin-cell));
       min-width: var(--qin-cell);
       width: var(--qin-cell);
       font-weight: 400;
@@ -4782,6 +5048,15 @@
       box-shadow: 0 2px 4px rgba(45, 62, 80, .10), 3px 0 6px rgba(45, 62, 80, .12);
       cursor: pointer;
       -webkit-tap-highlight-color: transparent;
+    }
+    .qin-tbl .qin-switch-cell.qin-corner-lab {
+      cursor: default;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: .04em;
+      color: #fff;
+      background: #5b8fc7;
     }
     .qin-mode-switch {
       display: block;
@@ -4857,7 +5132,7 @@
     .qin-mode-switch:active .qin-sw-thumb {
       filter: brightness(.96);
     }
-    /* 首列「1」位：豎排「指數」灰底＋右側 1/3 藍底馬號，非按鈕 */
+    /* 首列「1」位：只豎排「指數」，不帶馬號 */
     .qin-tbl .qin-rh.qin-idx-lab {
       padding: 0;
       background: #cfd5de;
@@ -4871,14 +5146,15 @@
       align-items: stretch;
       width: 100%;
       height: 100%;
-      min-height: var(--qin-cell);
+      min-height: var(--qin-row-h, var(--qin-cell));
     }
     .qin-idx-txt {
-      flex: 2 1 0;
+      flex: 1 1 auto;
       display: flex;
       align-items: center;
       justify-content: center;
       box-sizing: border-box;
+      width: 100%;
       padding: 1px 0;
       background: #cfd5de;
       color: #5b6575;
@@ -4890,22 +5166,9 @@
       text-orientation: upright;
       white-space: nowrap;
     }
-    .qin-idx-no {
-      flex: 1 1 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-sizing: border-box;
-      min-width: 0;
-      background: #5b8fc7;
-      color: #fff;
-      font-size: 11px;
-      font-weight: 700;
-      line-height: 1;
-    }
-    .qin-tbl .qin-rh.qin-idx-lab.scratch .qin-idx-no {
-      background: #9aa3af;
-      color: #e8eaed;
+    .qin-tbl .qin-rh.qin-idx-lab.scratch {
+      opacity: 1;
+      text-decoration: none;
     }
     .qin-tbl .qin-h {
       background: #5b8fc7;
@@ -4990,24 +5253,24 @@
       position: relative;
       z-index: 5;
       box-shadow: none;
-      outline: 2px solid #ff9a1a;
+      outline: 3px solid #ffe14a;
       outline-offset: 0;
       animation: qinFocusPulse 1.05s ease-in-out infinite;
     }
     @keyframes qinFocusPulse {
       0%, 100% {
-        outline-color: #d97808;
+        outline-color: #ffe14a;
         outline-offset: 0;
       }
       50% {
-        outline-color: #ff3d00;
+        outline-color: #ff2d2d;
         outline-offset: 2px;
       }
     }
     @media (prefers-reduced-motion: reduce) {
       .qin-tbl .qin-c.is-qin-focus {
         animation: none;
-        outline-color: #ff4d00;
+        outline-color: #ffe14a;
         outline-offset: 1px;
       }
     }
@@ -5021,9 +5284,23 @@
       line-height: 1.55;
     }
     .qin-legend-main {
-      /* 右側預留開關寬＋右緣＋間隙，避免圖例換行 */
+      /* 右側預留開關寬＋右緣＋間隙，避免圖例換行。
+         兩行放進同一組列，紅／綠／啡色塊上下對齊。 */
+      display: grid;
+      grid-template-columns: max-content max-content max-content max-content max-content;
+      column-gap: 6px;
+      row-gap: 4px;
+      align-items: center;
+      justify-content: start;
       padding-right: 76px;
       box-sizing: border-box;
+    }
+    .qin-legend-main .qin-legend-row {
+      display: contents;
+      margin-bottom: 0;
+    }
+    .qin-legend-shared .qin-legend-main {
+      padding-right: 0;
     }
     .qin-legend-actions {
       position: absolute;
@@ -6506,9 +6783,21 @@
       color: var(--text);
       background: #1e242d;
     }
+    html[data-theme="dark"] .qin-tbl .qin-corner-lab {
+      background: #4a7aad;
+      color: #fff;
+    }
     html[data-theme="dark"] .qin-tbl .qin-switch-cell {
       background: #323a46;
       box-shadow: 0 2px 4px rgba(0, 0, 0, .3), 3px 0 6px rgba(0, 0, 0, .28);
+    }
+    html[data-theme="dark"] .qin-tbl .qin-switch-cell.qin-corner-lab,
+    html[data-theme="dark"] .desk-qin {
+      background: #1a1f27;
+    }
+    html[data-theme="dark"] .qin-tbl .qin-switch-cell.qin-corner-lab {
+      background: #4a7aad;
+      color: #fff;
     }
     html[data-theme="dark"] .qin-sw-track {
       background: #3a4250;
@@ -6641,13 +6930,14 @@
           <button type="button" class="zoom-reset" data-zoom-step="0" aria-label="復原為預設大小">復原</button>
         </div>
         <div class="sep" role="separator"></div>
-        <button type="button" role="menuitem" data-nav="login">登入</button>
+        <button type="button" role="menuitem" data-nav="login" id="menuAuthBtn">登入</button>
       </div>
     </div>
   </header>
 
   <div class="cal-overlay" id="raceCalOverlay" hidden aria-hidden="true">
     <div class="cal-sheet" id="raceCalSheet" role="dialog" aria-modal="true" aria-labelledby="raceCalTitle">
+      <div class="sheet-zoom">
       <div class="cal-head">
         <div class="cal-month-nav" role="group" aria-label="選擇月份">
           <button type="button" class="cal-nav" id="raceCalPrev" aria-label="上一個月">‹</button>
@@ -6687,51 +6977,61 @@
           <span class="lg"><i class="dot os-ae"></i>阿聯酋</span>
         </div>
       </div>
+      </div>
     </div>
   </div>
 
   <div class="cal-overlay" id="payoutDetailOverlay" hidden aria-hidden="true">
     <div class="cal-sheet payout-detail-sheet" id="payoutDetailSheet" role="dialog" aria-modal="true" aria-labelledby="payoutDetailTitle">
+      <div class="sheet-zoom">
       <div class="payout-detail-head">
         <div class="payout-detail-title" id="payoutDetailTitle">派彩</div>
         <button type="button" class="payout-detail-close" id="payoutDetailClose" aria-label="關閉">×</button>
       </div>
       <div class="payout-detail-body" id="payoutDetailBody" aria-label="派彩詳情內容"></div>
+      </div>
     </div>
   </div>
 
   <div class="cal-overlay" id="synthReviewOverlay" hidden aria-hidden="true">
     <div class="cal-sheet synth-review-sheet" id="synthReviewSheet" role="dialog" aria-modal="true" aria-labelledby="synthReviewTitle">
+      <div class="sheet-zoom">
       <div class="cal-head">
         <div class="cal-title" id="synthReviewTitle">綜合評述</div>
         <button type="button" class="cal-close" id="synthReviewClose" aria-label="關閉">×</button>
       </div>
       <div class="synth-review-sheet-body" id="synthReviewBody" aria-label="綜合評述全文"></div>
+      </div>
     </div>
   </div>
 
   <div class="cal-overlay" id="jtCollabOverlay" hidden aria-hidden="true">
     <div class="cal-sheet jt-collab-sheet" id="jtCollabSheet" role="dialog" aria-modal="true" aria-labelledby="jtCollabTitle">
+      <div class="sheet-zoom">
       <div class="cal-head">
         <div class="cal-title" id="jtCollabTitle">騎練合作</div>
         <button type="button" class="cal-close" id="jtCollabClose" aria-label="關閉">×</button>
       </div>
       <div class="jt-collab-sheet-body" id="jtCollabBody" aria-label="騎師與練馬師歷史合作戰績"></div>
+      </div>
     </div>
   </div>
 
   <div class="cal-overlay" id="tipRecordOverlay" hidden aria-hidden="true">
     <div class="cal-sheet tip-record-sheet" id="tipRecordSheet" role="dialog" aria-modal="true" aria-labelledby="tipRecordTitle">
+      <div class="sheet-zoom">
       <div class="cal-head">
         <div class="cal-title" id="tipRecordTitle">心水戰績</div>
         <button type="button" class="cal-close" id="tipRecordClose" aria-label="關閉">×</button>
       </div>
       <div class="tip-record-sheet-body" id="tipRecordBody" aria-label="心水戰績詳情"></div>
+      </div>
     </div>
   </div>
 
   <div class="cal-overlay" id="famousTipsOverlay" hidden aria-hidden="true">
     <div class="cal-sheet famous-tips-sheet" id="famousTipsSheet" role="dialog" aria-modal="true" aria-labelledby="famousTipsTitle">
+      <div class="sheet-zoom">
       <div class="cal-head">
         <div class="ft-head-text">
           <div class="cal-title" id="famousTipsTitle">名家貼士</div>
@@ -6740,11 +7040,13 @@
         <button type="button" class="cal-close" id="famousTipsClose" aria-label="關閉">×</button>
       </div>
       <div class="famous-tips-sheet-body" id="famousTipsBody" aria-label="名家心水貼士"></div>
+      </div>
     </div>
   </div>
 
   <div class="cal-overlay" id="colSortOverlay" hidden aria-hidden="true">
     <div class="cal-sheet col-sort-sheet" id="colSortSheet" role="dialog" aria-modal="true" aria-labelledby="colSortTitle">
+      <div class="sheet-zoom">
       <div class="cal-head">
         <div class="cal-title" id="colSortTitle">馬匹數據排序</div>
         <button type="button" class="cal-close" id="colSortClose" aria-label="關閉">×</button>
@@ -6772,9 +7074,11 @@
           <button type="button" class="col-sort-reset" id="colSortReset">復位</button>
         </div>
       </div>
+      </div>
     </div>
   </div>
 
+  <div class="desk-row">
   <div class="board-shell">
     <div class="board-wrap" id="board">
       <div class="anno" role="region" aria-label="公告">
@@ -6872,6 +7176,7 @@
       </div>
     </div>
     <div class="speed-map-sheet" id="speedMapSheet" hidden aria-hidden="true" role="dialog" aria-modal="false" aria-labelledby="speedMapTitle">
+      <div class="sheet-zoom">
       <div class="speed-map-bar">
         <div class="speed-map-title">
           <span class="nm" id="speedMapTitle">速勢走位圖</span>
@@ -6879,8 +7184,10 @@
         <button type="button" class="speed-map-close" id="speedMapClose" aria-label="關閉走位圖">×</button>
       </div>
       <div class="speed-map-body" id="speedMapBody" aria-label="全場馬匹跑位圖"></div>
+      </div>
     </div>
     <div class="horse-sheet" id="horseSheet" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="horseSheetName">
+      <div class="sheet-zoom">
       <div class="horse-sheet-bar">
         <div class="horse-sheet-silk" id="horseSheetSilk" aria-hidden="true"></div>
         <span class="horse-sheet-id" id="horseSheetNo"></span>
@@ -6893,7 +7200,10 @@
         <button type="button" class="horse-sheet-close" id="horseSheetClose" aria-label="關閉">×</button>
       </div>
       <div class="horse-sheet-body" id="horseSheetBody"></div>
+      </div>
     </div>
+  </div>
+  <aside class="desk-pane is-idle" id="deskPane" aria-label="詳情"><div class="desk-qin" id="deskQin" hidden></div></aside>
   </div>
 
   <script>
@@ -6936,6 +7246,10 @@
     /* 右滑列顯示／順序（菜單「馬匹數據排序」）；預設＝官方 SCROLL_COLS 全顯 */
     const SCROLL_COL_KEYS_DEFAULT = SCROLL_COLS.map(function (c) { return c.key; });
     const COL_LAYOUT_STORE = "j18-scroll-col-layout-v1";
+    const MEMBER_PREFS_KEY = "j18-member-prefs-v1";
+    const UI_SCALE_MAX = 2;
+    let uiScaleLevel = 0;
+    let applyUiScale = function () {};
     let visibleScrollKeys = SCROLL_COL_KEYS_DEFAULT.slice();
     let hiddenScrollKeys = [];
     let colSortPick = null; /* { side: "vis"|"hid", key } */
@@ -6954,20 +7268,63 @@
       });
       return out;
     }
-    /* 內容格可開彈窗的字段：表頭加揭頁角提示 */
+    /* 內容格可開彈窗的字段：表頭加揭頁角提示。預計跑法暫時不開彈窗，也不加角標。 */
     function scrollColHasPopupHint(key) {
-      return key === "water" || key === "flow" || key === "runStyle" ||
+      return key === "water" || key === "flow" ||
         key === "jockey" || key === "trainer" || key === "synthReview";
     }
     function colLabelFlat(c) {
       return String((c && c.label) || "").replace(/\n/g, "");
     }
+    function currentMemberId() {
+      try {
+        const id = localStorage.getItem("j18-auth-user-v1");
+        return id ? String(id) : "";
+      } catch (e) {
+        return "";
+      }
+    }
+    function memberPack() {
+      let all = {};
+      try {
+        const raw = localStorage.getItem(MEMBER_PREFS_KEY);
+        if (raw) all = JSON.parse(raw) || {};
+      } catch (e) {}
+      if (!all || typeof all !== "object" || Array.isArray(all)) all = {};
+      const id = currentMemberId() || "guest";
+      if (!all[id] || typeof all[id] !== "object" || Array.isArray(all[id])) all[id] = {};
+      return { all: all, id: id };
+    }
+    function writeMemberPack(pack) {
+      try { localStorage.setItem(MEMBER_PREFS_KEY, JSON.stringify(pack.all)); } catch (e) {}
+    }
+    function loadFontLevel(desk) {
+      const pack = memberPack();
+      const font = pack.all[pack.id].font || {};
+      const raw = font[desk ? "desk" : "phone"];
+      if (raw == null || raw === "") return desk ? UI_SCALE_MAX : 0;
+      const n = Number(raw);
+      if (!Number.isFinite(n)) return desk ? UI_SCALE_MAX : 0;
+      return Math.max(0, Math.min(UI_SCALE_MAX, Math.round(n)));
+    }
+    function saveFontLevel(desk, level) {
+      const pack = memberPack();
+      if (!pack.all[pack.id].font) pack.all[pack.id].font = {};
+      pack.all[pack.id].font[desk ? "desk" : "phone"] = level;
+      writeMemberPack(pack);
+    }
+    function applyFontForMode(desk) {
+      uiScaleLevel = loadFontLevel(!!desk);
+      applyUiScale();
+    }
     function saveColLayout() {
       try {
-        localStorage.setItem(COL_LAYOUT_STORE, JSON.stringify({
+        const pack = memberPack();
+        pack.all[pack.id].cols = {
           v: visibleScrollKeys.slice(),
           h: hiddenScrollKeys.slice()
-        }));
+        };
+        writeMemberPack(pack);
       } catch (e) {}
     }
     function resetColLayout(skipSave) {
@@ -6977,14 +7334,13 @@
       if (!skipSave) saveColLayout();
     }
     function loadColLayout() {
-      let raw = null;
-      try { raw = localStorage.getItem(COL_LAYOUT_STORE); } catch (e) {}
-      if (!raw) {
+      let data = null;
+      try { data = memberPack().all[memberPack().id].cols || null; } catch (e) {}
+      if (!data) {
         resetColLayout(true);
         return;
       }
       try {
-        const data = JSON.parse(raw);
         const known = {};
         SCROLL_COL_KEYS_DEFAULT.forEach(function (k) { known[k] = true; });
         const seen = {};
@@ -7358,6 +7714,11 @@
       const sheet = document.getElementById(sheetId);
       const body = document.getElementById(bodyId);
       if (!overlay || !sheet || !body || overlay.hasAttribute("hidden")) return;
+      /* 電腦：外壳已貼滿右欄，名單在 .sheet-zoom 裡滾，不再按 clientHeight 寫死高度 */
+      if (document.documentElement.classList.contains("is-desk")) {
+        clearFillSheetHeight(sheetId, bodyId);
+        return;
+      }
       const avail = Math.max(0, Math.floor(overlay.clientHeight));
       if (!avail) return;
 
@@ -9072,6 +9433,11 @@
       img.decoding = "async";
       /* 載入後按可視寬再鎖一倍半以上，確保可左右滑 */
       img.onload = function () {
+        if (body.id === "boardSpeedMapBody" && document.documentElement.classList.contains("is-desk")) {
+          img.style.width = "100%";
+          img.style.maxWidth = "100%";
+          return;
+        }
         const avail = Math.max(body.clientWidth || 0, 200);
         const target = Math.round(avail * 1.8);
         if (img.offsetWidth < target - 2) img.style.width = target + "px";
@@ -10702,20 +11068,10 @@
       return Number(pt.pos) || 0;
     }
     function currentListZoom() {
-      const main = document.getElementById("boardMain");
-      if (!main) return 1;
-      let z = Number(main.style.zoom);
-      if (!(z > 0)) {
-        const raw = (main.style.getPropertyValue("--list-zoom") || "").trim();
-        z = Number(raw);
-      }
-      if (!(z > 0)) {
-        try {
-          z = Number(getComputedStyle(main).zoom);
-        } catch (e) {
-          z = 1;
-        }
-      }
+      let z = NaN;
+      try {
+        z = Number(getComputedStyle(document.documentElement).getPropertyValue("--ui-scale"));
+      } catch (e) {}
       return z > 0 ? z : 1;
     }
     function syncInsightStickyHeight() {
@@ -11017,8 +11373,9 @@
     function toggleCapsuleDrop(which) {
       const drop = document.getElementById("capsuleDrop");
       const open = drop && !drop.hasAttribute("hidden") && capsuleDropOpen;
-      const same = open && capsuleActive === which;
-      if (same) closeCapsuleDrop();
+      const kind = drop && drop.getAttribute("data-drop-kind");
+      /* 收起看這份下拉自己的種類。電腦上兩個膠囊同時展開，capsuleActive 仍停在綜合指數 */
+      if (open && kind === which) closeCapsuleDrop();
       else openCapsuleDrop(which);
     }
     function setCapsuleActive(which) {
@@ -11027,14 +11384,15 @@
       capsuleActive = next;
       const idx = document.getElementById("capsuleIndex");
       const pay = document.getElementById("capsulePayout");
+      const both = document.documentElement.classList.contains("is-desk");
       if (idx) {
-        const open = next === "index";
+        const open = both || next === "index";
         idx.classList.toggle("is-open", open);
         const head = idx.querySelector(".capsule-head");
         if (head) head.setAttribute("aria-expanded", open ? "true" : "false");
       }
       if (pay) {
-        const open = next === "payout";
+        const open = both || next === "payout";
         pay.classList.toggle("is-open", open);
         const head = pay.querySelector(".capsule-head");
         if (head) head.setAttribute("aria-expanded", open ? "true" : "false");
@@ -11046,9 +11404,10 @@
     function renderCapsuleBodies() {
       const indexBody = document.getElementById("capsuleIndexBody");
       const payoutBody = document.getElementById("capsulePayoutBody");
+      const both = document.documentElement.classList.contains("is-desk");
       syncIndexCapsuleHead();
       if (indexBody) {
-        if (capsuleActive === "index") {
+        if (both || capsuleActive === "index") {
           const pt = activeScrubPoint();
           const nos = pt && pt.picks && pt.picks.length ? pt.picks : topIndexPickNos(6);
           indexBody.innerHTML = renderCapNos(nos);
@@ -11057,7 +11416,7 @@
         }
       }
       if (payoutBody) {
-        if (capsuleActive === "payout") {
+        if (both || capsuleActive === "payout") {
           const finishNos = payoutFinishNos();
           payoutBody.innerHTML = renderPayoutCapNos(finishNos);
         } else {
@@ -11065,7 +11424,11 @@
         }
       }
       syncPayoutStatusBadge();
-      if (capsuleDropOpen) renderCapsuleDrop(capsuleActive);
+      if (capsuleDropOpen) {
+        const drop = document.getElementById("capsuleDrop");
+        const kind = drop && drop.getAttribute("data-drop-kind");
+        renderCapsuleDrop(kind === "payout" || kind === "index" ? kind : capsuleActive);
+      }
     }
     function syncPayoutStatusBadge() {
       const payoutStatus = document.getElementById("capsulePayoutStatus");
@@ -11820,7 +12183,7 @@
     }
     function syncWaterSheetTop() {
       if (!el.waterSheet || !el.boardShell) return;
-      if (el.board) el.board.scrollTop = 0;
+      if (el.board && !document.documentElement.classList.contains("is-desk")) el.board.scrollTop = 0;
       const shellRect = el.boardShell.getBoundingClientRect();
       const pin = document.getElementById("insightPin");
       let topPx = 0;
@@ -12119,7 +12482,7 @@
     function openWaterSheet() {
       if (!el.waterSheet) return;
       if (closeAllBoardOverlays("waterSheet") === false) return;
-      if (el.board) el.board.scrollTop = 0;
+      if (el.board && !document.documentElement.classList.contains("is-desk")) el.board.scrollTop = 0;
       if (el.boardShell) el.boardShell.classList.add("is-water-open");
       fillWaterSheet();
       el.waterSheet.removeAttribute("hidden");
@@ -12197,8 +12560,8 @@
       const raw = 98 - Math.log10(Math.max(n, 1.05)) * 14;
       return Math.max(70, Math.min(92, Math.round(raw)));
     }
-    function qinDropClass(a, b, raceNum) {
-      const seed = qinMode === "qpl" ? 7 : 0;
+    function qinDropClass(a, b, raceNum, mode) {
+      const seed = (mode || qinMode) === "qpl" ? 7 : 0;
       const s = (a * 17 + b * 31 + (raceNum + seed) * 13) % 23;
       if (s === 0) return "drop50";
       if (s === 1 || s === 2) return "drop20";
@@ -12212,12 +12575,13 @@
       if (n >= 85) return "idx-r";
       return "";
     }
-    function buildQinPairs() {
+    function buildQinPairs(mode) {
+      const useMode = mode === "qpl" || mode === "qin" ? mode : qinMode;
       let runners = currentRunners()
         .filter(function (r) { return numOrNull(r.no) != null; })
         .slice()
         .sort(function (a, b) { return a.no - b.no; });
-      if (runners.length > QIN_MAX_N) runners = runners.slice(0, QIN_MAX_N);
+      /* 超過 20 匹也畫出來。電腦版格子停在 14 匹那一檔，多出來的靠拉動。 */
       const nos = runners.map(function (r) { return r.no; });
       const byNo = {};
       const scratch = {};
@@ -12228,7 +12592,7 @@
       const oddsMap = {};
       let hotKey = null;
       let hotOdds = Infinity;
-      const useQpl = qinMode === "qpl";
+      const useQpl = useMode === "qpl";
       for (let i = 0; i < nos.length; i++) {
         for (let j = i + 1; j < nos.length; j++) {
           const a = nos[i], b = nos[j];
@@ -12249,7 +12613,7 @@
       }
       const present = {};
       nos.forEach(function (no) { present[no] = true; });
-      return { nos: nos, oddsMap: oddsMap, hotKey: hotKey, mode: qinMode, scratch: scratch, present: present };
+      return { nos: nos, oddsMap: oddsMap, hotKey: hotKey, mode: useMode, scratch: scratch, present: present };
     }
     /* 少於 12 匹：軸固定 1–12，讓碼號顯示齊。12–14 匹用實際馬號並鋪滿。 */
     function qinAxis(nos) {
@@ -12275,11 +12639,11 @@
       return (
         '<button type="button" class="' + cls + '" data-qin-side="' + side +
           '" role="switch" aria-checked="' + (side === "qin" ? "true" : "false") +
-          '" aria-label="連贏盤種：位置Q或正Q">' +
+          '" aria-label="連贏盤種：位置或連贏">' +
           '<span class="qin-sw-track" aria-hidden="true">' +
             '<span class="qin-sw-thumb"></span>' +
-            '<span class="qin-sw-lab" data-qin-mode="qpl">位置Q</span>' +
-            '<span class="qin-sw-lab" data-qin-mode="qin">正Q</span>' +
+            '<span class="qin-sw-lab" data-qin-mode="qpl">位置</span>' +
+            '<span class="qin-sw-lab" data-qin-mode="qin">連贏</span>' +
           "</span>" +
         "</button>"
       );
@@ -12296,7 +12660,7 @@
     }
     /* 單一矩陣：上三角＝賠率，下三角＝指數；角標開關切正Q／位置Q；首列「1」位為靜態指數
        少於 12 匹時仍畫 1–12 號，沒有馬的交叉格留空、不寫賠率 */
-    function renderQinTable(qin) {
+    function renderQinTable(qin, cornerLabel) {
       const nos = qinAxis(qin.nos);
       const n = nos.length;
       const horseCount = qin.nos.length;
@@ -12306,9 +12670,12 @@
       if (horseCount < 2) {
         return '<div class="qin-block"><div class="qin-legend" style="padding:12px 10px">暫無連贏組合</div></div>';
       }
+      const corner = cornerLabel
+        ? '<th class="qin-switch-cell qin-corner-lab" colspan="2">' + esc(cornerLabel) + "</th>"
+        : renderQinModeSwitch();
       let html =
         '<div class="qin-block">' +
-          '<div class="qin-x" id="qinX">' +
+          '<div class="qin-x"' + (cornerLabel ? "" : ' id="qinX"') + ">" +
             '<table class="qin-tbl" data-n="' + n + '" data-qin-horses="' + horseCount + '" data-qin-mode="' + esc(qin.mode || "qin") +
             '" aria-label="' + oddsLab + '賠率（上三角）與' + idxLab + '（下三角）">' +
             '<colgroup><col class="qin-col-rh" />';
@@ -12316,7 +12683,7 @@
       html +=
             "</colgroup>" +
             '<thead><tr role="group" aria-label="連贏盤種切換">' +
-            renderQinModeSwitch();
+            corner;
       for (let j = 1; j < n; j++) {
         const sc = qinHorseScratched(qin, nos[j]) ? " scratch" : "";
         html += '<th class="qin-ch' + sc + '">' + esc(nos[j]) + "</th>";
@@ -12330,7 +12697,6 @@
           html += '<th class="qin-rh qin-idx-lab' + sc + '" scope="row">' +
             '<span class="qin-idx-inner">' +
               '<span class="qin-idx-txt">指數</span>' +
-              '<span class="qin-idx-no">' + esc(rowHorse) + "</span>" +
             "</span></th>";
         } else {
           const sc = qinHorseScratched(qin, rowHorse) ? " scratch" : "";
@@ -12361,7 +12727,7 @@
               text = fmtQinOdds(od);
               if (key === qin.hotKey) cls += " hot";
               else {
-                const drop = qinDropClass(rowHorse, colHorse, currentRace);
+                const drop = qinDropClass(rowHorse, colHorse, currentRace, qin.mode);
                 if (drop) cls += " " + drop;
               }
               attrs += ' role="button" tabindex="0" aria-label="' + oddsLab + " " + esc(key) + '"';
@@ -12389,33 +12755,38 @@
       html += "</tbody></table></div></div>";
       return html;
     }
-    function renderQinLegend() {
+    function renderQinLegend(shared) {
       const useQpl = qinMode === "qpl";
+      const oddsName = shared ? "賠率" : (useQpl ? "連贏位置賠率" : "連贏賠率");
+      const idxName = shared ? "指數" : (useQpl ? "連贏位置指數" : "連贏指數");
       return (
-        '<div class="qin-legend">' +
+        '<div class="qin-legend' + (shared ? " qin-legend-shared" : "") + '">' +
           '<div class="qin-legend-main">' +
             '<div class="qin-legend-row">' +
               '<span class="lab">上三角</span>' +
-              '<span class="qin-leg">' + (useQpl ? "連贏位置賠率" : "連贏賠率") + "</span>" +
+              '<span class="qin-leg">' + oddsName + "</span>" +
               '<span class="qin-leg"><span class="qin-swatch hot">00</span>大熱</span>' +
               '<span class="qin-leg"><span class="qin-swatch drop20">00</span>降20%</span>' +
               '<span class="qin-leg"><span class="qin-swatch drop50">00</span>降50%</span>' +
             "</div>" +
             '<div class="qin-legend-row">' +
               '<span class="lab">下三角</span>' +
-              '<span class="qin-leg">' + (useQpl ? "連贏位置指數" : "連贏指數") + "</span>" +
+              '<span class="qin-leg">' + idxName + "</span>" +
               '<span class="qin-leg"><span class="qin-swatch hot">00</span>85–86</span>' +
               '<span class="qin-leg"><span class="qin-swatch drop20">00</span>87–88</span>' +
               '<span class="qin-leg"><span class="qin-swatch drop50">00</span>89+</span>' +
             "</div>" +
           "</div>" +
-          '<div class="qin-legend-actions">' +
-            renderQinModeSwitchBtn("qin-mode-switch-lg") +
-          "</div>" +
+          (shared ? "" : (
+            '<div class="qin-legend-actions">' +
+              renderQinModeSwitchBtn("qin-mode-switch-lg") +
+            "</div>"
+          )) +
         "</div>"
       );
     }
     function renderQinPanelHtml() {
+      if (document.documentElement.classList.contains("is-desk")) return "";
       const qin = buildQinPairs();
       return (
         '<div class="qin-panel" id="qinPanel">' +
@@ -12423,6 +12794,30 @@
           renderQinLegend() +
         "</div>"
       );
+    }
+    /* 電腦右欄：正Q 在上，圖例居中，位置Q 在下 */
+    function renderDeskQinInner() {
+      return (
+        '<div class="desk-qin-zoom">' +
+          '<div class="qin-panel" data-qin-slot="qin">' + renderQinTable(buildQinPairs("qin"), "連贏") + "</div>" +
+          renderQinLegend(true) +
+          '<div class="qin-panel" data-qin-slot="qpl">' + renderQinTable(buildQinPairs("qpl"), "位置") + "</div>" +
+        "</div>"
+      );
+    }
+    function syncDeskQin() {
+      const host = document.getElementById("deskQin");
+      if (!host) return;
+      const desk = document.documentElement.classList.contains("is-desk");
+      if (!desk) {
+        if (host.childElementCount) host.textContent = "";
+        if (!host.hidden) host.hidden = true;
+        return;
+      }
+      host.innerHTML = renderDeskQinInner();
+      if (host.hidden) host.hidden = false;
+      bindQinPairFocus();
+      if (typeof syncDeskPaneIdle === "function") syncDeskPaneIdle();
     }
     function refreshQinPanel() {
       const panel = document.getElementById("qinPanel");
@@ -12508,8 +12903,6 @@
       if (idxLabTh) {
         const no0 = nos[0];
         idxLabTh.classList.toggle("scratch", qinHorseScratched(qin, no0));
-        const noEl = idxLabTh.querySelector(".qin-idx-no");
-        if (noEl && no0 != null) noEl.textContent = String(no0);
       }
       tbl.querySelectorAll("th.qin-rh:not(.qin-idx-lab)").forEach(function (th, idx) {
         const no = nos[idx + 1];
@@ -12563,36 +12956,136 @@
        - 任何時候（含字體縮放後）首列與各數據列等寬均分
        - 畫出的列數 ≤14（含不足 12 匹時補成的 12 號）：等分鋪滿可用寬
        - >14 匹：鎖定首行／首列，橫滑看其餘；列寬仍等寬（按 14 匹＋首列密度） */
+    var fitQinLock = false;
     function fitQinTableWidths() {
-      const panel = document.getElementById("qinPanel");
-      const tbl = panel && panel.querySelector(".qin-tbl");
-      const qinX = document.getElementById("qinX");
-      if (!panel || !tbl) return;
-      const n = Number(tbl.getAttribute("data-n") || 0);
-      if (n < 2) return;
-      const colCount = n + 1; /* 首列馬號 + n 匹 */
-      const avail = Math.max(panel.clientWidth, 200);
-      let cell;
-      let total;
-      if (n <= QIN_FIT_N) {
-        cell = avail / colCount;
-        total = avail;
-      } else {
-        cell = Math.max(1, Math.floor(avail / (QIN_FIT_N + 1)));
-        total = cell * colCount;
+      if (fitQinLock) return;
+      fitQinLock = true;
+      try {
+        document.querySelectorAll(".qin-panel").forEach(fitOneQinPanel);
+      } finally {
+        fitQinLock = false;
       }
-      const titleW = cell; /* 與數據列同寬 */
-      panel.style.setProperty("--qin-title-w", titleW + "px");
-      panel.style.setProperty("--qin-cell", cell + "px");
-      tbl.style.width = total + "px";
-      tbl.style.minWidth = total + "px";
-      const fs = cell >= 28 ? 12 : cell >= 24 ? 11 : 10;
-      tbl.style.fontSize = fs + "px";
-      if (qinX) {
-        /* 約鎖 14 列可視高度，超出（如 20 匹）在格內豎滑，首行 sticky 才會生效 */
-        const rowsVisible = Math.min(n, QIN_FIT_N);
-        qinX.style.maxHeight = (cell * (rowsVisible + 1) + 2) + "px";
-      }
+    }
+    function fitOneQinPanel(panel) {
+        const tbl = panel.querySelector(".qin-tbl");
+        const qinX = panel.querySelector(".qin-x");
+        if (!tbl) return;
+        const n = Number(tbl.getAttribute("data-n") || 0);
+        if (n < 2) return;
+        if (panel.closest(".desk-qin")) {
+          fitDeskQinPanel(panel, tbl, qinX, n);
+          return;
+        }
+        const colCount = n + 1; /* 首列馬號 + n 匹 */
+        const raw = panel.clientWidth;
+        if (raw < 40) return;
+        const avail = Math.max(raw, 200);
+        if (panel.dataset.qinAvail === String(avail) && panel.dataset.qinN === String(n)) return;
+        panel.dataset.qinAvail = String(avail);
+        panel.dataset.qinN = String(n);
+        panel.style.removeProperty("--qin-row-h");
+        let cell;
+        let total;
+        if (n <= QIN_FIT_N) {
+          cell = avail / colCount;
+          total = avail;
+        } else {
+          cell = Math.max(1, Math.floor(avail / (QIN_FIT_N + 1)));
+          total = cell * colCount;
+        }
+        const titleW = cell; /* 與數據列同寬 */
+        panel.style.setProperty("--qin-title-w", titleW + "px");
+        panel.style.setProperty("--qin-cell", cell + "px");
+        tbl.style.width = total + "px";
+        tbl.style.minWidth = total + "px";
+        tbl.style.height = "";
+        const fs = cell >= 28 ? 12 : cell >= 24 ? 11 : 10;
+        tbl.style.fontSize = fs + "px";
+        if (qinX) {
+          /* 約鎖 14 列可視高度，超出（如 20 匹）在格內豎滑，首行 sticky 才會生效 */
+          const rowsVisible = Math.min(n, QIN_FIT_N);
+          qinX.style.maxHeight = (cell * (rowsVisible + 1) + 2) + "px";
+        }
+    }
+    /* 電腦右欄：12/13/14 匹鋪滿；20 匹及以上按 14 匹格子，左右上下拉動；其餘不上下拉。 */
+    function fitDeskQinPanel(panel, tbl, qinX, n) {
+        if (!qinX) return;
+        const horses = Number(tbl.getAttribute("data-qin-horses") || 0);
+        const colCount = n + 1;
+        const rowCount = n + 1;
+        qinX.classList.toggle("is-qin-pan", horses >= 20);
+        qinX.classList.toggle("is-qin-xonly", horses > QIN_FIT_N && horses < 20);
+        const availW = Math.floor(qinX.clientWidth);
+        const availH = Math.floor(qinX.clientHeight);
+        if (availW < 40 || availH < 40) {
+          if (panel.dataset.qinWait !== "1") {
+            panel.dataset.qinWait = "1";
+            requestAnimationFrame(function () {
+              panel.dataset.qinWait = "";
+              fitDeskQinPanel(panel, tbl, qinX, n);
+            });
+          }
+          return;
+        }
+        const key = horses + ":" + n + ":" + availW + "x" + availH;
+        if (panel.dataset.qinFit === key) return;
+        const prev = (panel.dataset.qinFit || "").split(":");
+        const prevBox = (prev[2] || "").split("x");
+        if (prev[0] === String(horses) && prev[1] === String(n) &&
+            Math.abs(Number(prevBox[0]) - availW) < 24 &&
+            Math.abs(Number(prevBox[1]) - availH) < 24) return;
+        panel.dataset.qinFit = key;
+        let cellW;
+        let cellH;
+        let totalW;
+        let totalH;
+        if (horses >= 12 && horses <= 14) {
+          cellW = availW / colCount;
+          cellH = availH / rowCount;
+          totalW = availW;
+          totalH = availH;
+        } else if (horses >= 20) {
+          cellW = Math.max(1, Math.floor(availW / (QIN_FIT_N + 1)));
+          cellH = cellW;
+          totalW = cellW * colCount;
+          totalH = cellH * rowCount;
+        } else if (horses > QIN_FIT_N) {
+          cellW = Math.max(1, Math.floor(availW / (QIN_FIT_N + 1)));
+          cellH = availH / rowCount;
+          totalW = cellW * colCount;
+          totalH = availH;
+        } else {
+          cellW = availW / colCount;
+          cellH = Math.min(cellW, availH / rowCount);
+          totalW = availW;
+          totalH = cellH * rowCount;
+        }
+        panel.style.setProperty("--qin-title-w", cellW + "px");
+        panel.style.setProperty("--qin-cell", cellW + "px");
+        panel.style.setProperty("--qin-row-h", cellH + "px");
+        tbl.style.width = totalW + "px";
+        tbl.style.minWidth = totalW + "px";
+        tbl.style.height = totalH + "px";
+        /* 邊線會讓表比視口高出幾像素。不滿 20 匹時收回去，避免最後一行被裁、也避免冒出豎向滾動。 */
+        if (horses < 20) {
+          const extraH = tbl.offsetHeight - availH;
+          const extraW = tbl.offsetWidth - availW;
+          if (extraH > 0) {
+            cellH = Math.max(1, cellH - extraH / rowCount);
+            panel.style.setProperty("--qin-row-h", cellH + "px");
+            totalH = horses >= 12 && horses <= 14 ? availH : cellH * rowCount;
+            tbl.style.height = totalH + "px";
+          }
+          if (extraW > 0 && horses <= QIN_FIT_N) {
+            cellW = Math.max(1, cellW - extraW / colCount);
+            panel.style.setProperty("--qin-title-w", cellW + "px");
+            panel.style.setProperty("--qin-cell", cellW + "px");
+            tbl.style.width = availW + "px";
+            tbl.style.minWidth = availW + "px";
+          }
+        }
+        const edge = Math.min(cellW, cellH);
+        tbl.style.fontSize = (edge >= 28 ? 12 : edge >= 24 ? 11 : 10) + "px";
     }
     /* 輕點連贏格：同座標賠率／指數雙邊高亮提醒 */
     let qinFocusKey = "";
@@ -12614,37 +13107,37 @@
       qinFocusKey = key;
     }
     function bindQinPairFocus() {
-      const tbl = document.querySelector("#qinPanel .qin-tbl");
-      const qinX = document.getElementById("qinX");
-      if (!tbl) return;
-      if (qinFocusKey) setQinPairFocus(qinFocusKey, tbl);
-      if (tbl.dataset.focusBound === "1") return;
-      tbl.dataset.focusBound = "1";
-      let tapMoved = false;
-      if (qinX) {
-        qinX.addEventListener("touchstart", function () { tapMoved = false; }, { passive: true });
-        qinX.addEventListener("touchmove", function () { tapMoved = true; }, { passive: true });
-      }
-      function onActivate(cell) {
-        if (!cell) return;
-        if (cell.getAttribute("data-qin-scratch") === "1" || cell.classList.contains("scratch")) return;
-        const key = cell.getAttribute("data-qin-key");
-        if (!key) return;
-        if (qinFocusKey === key) clearQinPairFocus(tbl);
-        else setQinPairFocus(key, tbl);
-      }
-      tbl.addEventListener("click", function (ev) {
-        if (tapMoved) return;
-        const cell = ev.target && ev.target.closest ? ev.target.closest("td.qin-c[data-qin-key]") : null;
-        if (!cell || !tbl.contains(cell)) return;
-        onActivate(cell);
-      });
-      tbl.addEventListener("keydown", function (ev) {
-        if (ev.key !== "Enter" && ev.key !== " ") return;
-        const cell = ev.target && ev.target.closest ? ev.target.closest("td.qin-c[data-qin-key]") : null;
-        if (!cell || !tbl.contains(cell)) return;
-        ev.preventDefault();
-        onActivate(cell);
+      document.querySelectorAll(".qin-tbl").forEach(function (tbl) {
+        const qinX = tbl.closest(".qin-x");
+        if (qinFocusKey && tbl.getAttribute("data-qin-mode") === (qinMode || "qin")) setQinPairFocus(qinFocusKey, tbl);
+        if (tbl.dataset.focusBound === "1") return;
+        tbl.dataset.focusBound = "1";
+        let tapMoved = false;
+        if (qinX) {
+          qinX.addEventListener("touchstart", function () { tapMoved = false; }, { passive: true });
+          qinX.addEventListener("touchmove", function () { tapMoved = true; }, { passive: true });
+        }
+        function onActivate(cell) {
+          if (!cell) return;
+          if (cell.getAttribute("data-qin-scratch") === "1" || cell.classList.contains("scratch")) return;
+          const key = cell.getAttribute("data-qin-key");
+          if (!key) return;
+          if (qinFocusKey === key && cell.closest(".qin-tbl") === tbl) clearQinPairFocus(tbl);
+          else setQinPairFocus(key, tbl);
+        }
+        tbl.addEventListener("click", function (ev) {
+          if (tapMoved) return;
+          const cell = ev.target && ev.target.closest ? ev.target.closest("td.qin-c[data-qin-key]") : null;
+          if (!cell || !tbl.contains(cell)) return;
+          onActivate(cell);
+        });
+        tbl.addEventListener("keydown", function (ev) {
+          if (ev.key !== "Enter" && ev.key !== " ") return;
+          const cell = ev.target && ev.target.closest ? ev.target.closest("td.qin-c[data-qin-key]") : null;
+          if (!cell || !tbl.contains(cell)) return;
+          ev.preventDefault();
+          onActivate(cell);
+        });
       });
     }
 
@@ -12877,9 +13370,6 @@
           let openAttr = "";
           if (c.key === "water" || c.key === "flow") {
             openAttr = ' data-open="water" role="button" tabindex="0" aria-label="查看 ' + esc(r.name) + ' 水位／流量詳情"';
-          } else if (c.key === "runStyle") {
-            openAttr = ' data-open="speedMap" role="button" tabindex="0" aria-label="查看第' +
-              esc(currentRace) + '場全場速勢走位圖"';
           } else if ((c.key === "jockey" || c.key === "trainer") && !r.scratched) {
             openAttr = ' data-open="jtCollab" data-jt-no="' + esc(r.no) +
               '" role="button" tabindex="0" aria-label="查看 ' + esc(r.name) + ' 騎練合作戰績"';
@@ -12920,6 +13410,8 @@
       el.boardHeadX = document.getElementById("boardHeadX");
       headScrollBound = false;
       fitScrollColWidths();
+      syncDeskQin();
+      document.documentElement.dataset.qinDesk = document.documentElement.classList.contains("is-desk") ? "1" : "0";
       fitQinTableWidths();
       if (el.boardX) el.boardX.scrollLeft = sl;
       syncHeadScrollLeft();
@@ -13781,33 +14273,24 @@
           toggleTheme();
         });
       }
-      /* 列表縮放：每級 +10px／100px＝+10%，最多 2 級；復原回 0 */
-      const LIST_ZOOM_MAX = 2;
+      /* 列表縮放：每級 +10%，最多 2 級。手機預設 0，電腦預設最大；按會員分開記 */
+      const LIST_ZOOM_MAX = UI_SCALE_MAX;
       const LIST_ZOOM_STEP_PX = 10;
-      let listZoomLevel = 0;
       function listZoomFactor(level) {
         return 1 + (Number(level) || 0) * (LIST_ZOOM_STEP_PX / 100);
       }
       function syncZoomButtons() {
         menu.querySelectorAll("[data-zoom-step]").forEach(function (b) {
           const step = Number(b.getAttribute("data-zoom-step"));
-          if (step === 0) b.disabled = listZoomLevel === 0;
-          else if (step < 0) b.disabled = listZoomLevel <= 0;
-          else b.disabled = listZoomLevel >= LIST_ZOOM_MAX;
+          if (step === 0) b.disabled = uiScaleLevel === 0;
+          else if (step < 0) b.disabled = uiScaleLevel <= 0;
+          else b.disabled = uiScaleLevel >= LIST_ZOOM_MAX;
         });
       }
       function applyListZoom() {
-        const z = listZoomFactor(listZoomLevel);
-        const targets = [
-          document.getElementById("boardMain"),
-          document.getElementById("waterSheetZoom")
-        ];
-        targets.forEach(function (node) {
-          if (!node) return;
-          node.style.setProperty("--list-zoom", String(z));
-          /* 部分 WebKit 對 CSS 變數 zoom 支援不穩，同步寫入 */
-          try { node.style.zoom = String(z); } catch (e) {}
-        });
+        const z = listZoomFactor(uiScaleLevel);
+        document.documentElement.style.setProperty("--ui-scale", String(z));
+        document.documentElement.style.setProperty("--list-zoom", String(z));
         syncZoomButtons();
         fitScrollColWidths();
         fitQinTableWidths();
@@ -13833,11 +14316,12 @@
       }
       function setListZoomLevel(next) {
         const n = Math.max(0, Math.min(LIST_ZOOM_MAX, Number(next) || 0));
-        if (n === listZoomLevel) {
+        if (n === uiScaleLevel) {
           syncZoomButtons();
           return;
         }
-        listZoomLevel = n;
+        uiScaleLevel = n;
+        saveFontLevel(window.matchMedia("(min-width: 768px)").matches, n);
         applyListZoom();
       }
       function setOpen(on) {
@@ -13854,6 +14338,20 @@
       function isOpen() {
         return btn.getAttribute("aria-expanded") === "true";
       }
+      function paintMenuAuth() {
+        const item = document.getElementById("menuAuthBtn");
+        if (!item) return;
+        let user = "";
+        try { user = localStorage.getItem("j18-auth-user-v1") || ""; } catch (e) {}
+        if (user) {
+          item.textContent = "個人信息";
+          item.setAttribute("data-nav", "profile");
+        } else {
+          item.textContent = "登入";
+          item.setAttribute("data-nav", "login");
+        }
+      }
+      paintMenuAuth();
       btn.addEventListener("click", function (ev) {
         ev.preventDefault();
         ev.stopPropagation();
@@ -13866,7 +14364,7 @@
           ev.stopPropagation();
           const step = Number(zoomBtn.getAttribute("data-zoom-step"));
           if (step === 0) setListZoomLevel(0);
-          else setListZoomLevel(listZoomLevel + step);
+          else setListZoomLevel(uiScaleLevel + step);
           return;
         }
         const item = ev.target && ev.target.closest ? ev.target.closest("button[data-nav]") : null;
@@ -13886,6 +14384,8 @@
           window.location.href = "help.html";
         } else if (act === "login") {
           window.location.href = "auth.html";
+        } else if (act === "profile") {
+          window.location.href = "profile.html";
         } else if (act === "service") {
           const anno = document.querySelector(".anno");
           if (anno && typeof anno.scrollIntoView === "function") {
@@ -13995,7 +14495,7 @@
       const main = document.getElementById("boardMain");
       if (main) {
         const mo = new MutationObserver(function () {
-          if (listZoomLevel > 0) {
+          if (uiScaleLevel > 0) {
             fitScrollColWidths();
             fitQinTableWidths();
             syncHeadScrollLeft();
@@ -14004,6 +14504,8 @@
         });
         mo.observe(main, { childList: true });
       }
+      applyUiScale = applyListZoom;
+      applyFontForMode(window.matchMedia("(min-width: 768px)").matches);
     })();
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(function () { renderBoard(); });
@@ -14012,6 +14514,102 @@
       fitQinTableWidths();
       syncHeadScrollLeft();
     });
+    /* 電腦打開右側彈層時左欄變窄。連贏表是按當時寬度寫死的像素，
+       時間條是 100% 會跟著縮；這裡在左欄變寬變窄時重算格寬。 */
+    if (window.ResizeObserver && el.board) {
+      var qinBoardFitRaf = 0;
+      var qinBoardFitObserver = new ResizeObserver(function () {
+        if (qinBoardFitRaf) cancelAnimationFrame(qinBoardFitRaf);
+        qinBoardFitRaf = requestAnimationFrame(function () {
+          qinBoardFitRaf = 0;
+          fitQinTableWidths();
+        });
+      });
+      qinBoardFitObserver.observe(el.board);
+    }
+    var deskModeOn = null;
+    var deskMq = window.matchMedia("(min-width: 768px)");
+    function applyDeskLayout() {
+      var desk = !!(deskMq && deskMq.matches);
+      document.documentElement.classList.toggle("is-desk", desk);
+      if (desk === deskModeOn) return;
+      deskModeOn = desk;
+      applyFontForMode(desk);
+      if (typeof setCapsuleActive === "function") setCapsuleActive(capsuleActive);
+      var pane = document.getElementById("deskPane");
+      var shell = document.querySelector(".board-shell");
+      var row = document.querySelector(".desk-row");
+      if (!pane || !shell || !row) return;
+      var sheetIds = ["waterSheet", "speedMapSheet", "horseSheet"];
+      if (desk) {
+        sheetIds.forEach(function (id) {
+          var node = document.getElementById(id);
+          if (node) pane.appendChild(node);
+        });
+        document.querySelectorAll(".cal-overlay").forEach(function (node) {
+          pane.appendChild(node);
+        });
+      } else {
+        sheetIds.forEach(function (id) {
+          var node = document.getElementById(id);
+          if (node) shell.appendChild(node);
+        });
+        document.querySelectorAll(".cal-overlay").forEach(function (node) {
+          document.body.insertBefore(node, row);
+        });
+      }
+      requestAnimationFrame(function () {
+        if (typeof syncWaterSheetTop === "function") syncWaterSheetTop();
+        if (typeof syncSpeedMapSheetTop === "function") syncSpeedMapSheetTop();
+        if (typeof syncOpenBoardOverlaysTop === "function") syncOpenBoardOverlaysTop();
+        syncDeskPaneIdle();
+      });
+      syncDeskPaneIdle();
+      var rendered = document.documentElement.dataset.qinDesk || "";
+      if (el.boardMain && rendered !== (desk ? "1" : "0")) renderBoard();
+    }
+    var deskPaneSyncing = false;
+    function syncDeskPaneIdle() {
+      if (deskPaneSyncing) return;
+      deskPaneSyncing = true;
+      try {
+        var pane = document.getElementById("deskPane");
+        if (!pane) return;
+        var desk = document.documentElement.classList.contains("is-desk");
+        var open = false;
+        for (var i = 0; i < pane.children.length; i++) {
+          var child = pane.children[i];
+          if (child.id === "deskQin") continue;
+          if (!child.hasAttribute("hidden")) { open = true; break; }
+        }
+        /* 連贏的 hidden 只在進出電腦版時改一次。這裡再改會讓觀察器來回觸發，窄屏主線程不再回來。 */
+        pane.classList.toggle("is-idle", !(desk || open));
+        pane.classList.toggle("is-sheet", !!(desk && open));
+      } finally {
+        deskPaneSyncing = false;
+      }
+    }
+    var deskPaneEl = document.getElementById("deskPane");
+    if (deskPaneEl && window.MutationObserver) {
+      new MutationObserver(function (records) {
+        var relevant = false;
+        for (var i = 0; i < records.length; i++) {
+          var node = records[i].target;
+          if (!node) continue;
+          if (node.id === "deskQin" || (node.closest && node.closest("#deskQin"))) continue;
+          relevant = true;
+        }
+        if (relevant) syncDeskPaneIdle();
+      }).observe(deskPaneEl, {
+        attributes: true,
+        subtree: true,
+        attributeFilter: ["hidden"],
+        childList: true
+      });
+    }
+    if (deskMq.addEventListener) deskMq.addEventListener("change", applyDeskLayout);
+    else if (deskMq.addListener) deskMq.addListener(applyDeskLayout);
+    applyDeskLayout();
   })();
   </script>
 </body>
