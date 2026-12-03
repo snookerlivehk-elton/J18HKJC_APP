@@ -14194,6 +14194,19 @@
       fitQinTableWidths();
       syncHeadScrollLeft();
     });
+    /* 電腦打開右側彈層時左欄變窄。連贏表是按當時寬度寫死的像素，
+       時間條是 100% 會跟著縮；這裡在左欄變寬變窄時重算格寬。 */
+    if (window.ResizeObserver && el.board) {
+      var qinBoardFitRaf = 0;
+      var qinBoardFitObserver = new ResizeObserver(function () {
+        if (qinBoardFitRaf) cancelAnimationFrame(qinBoardFitRaf);
+        qinBoardFitRaf = requestAnimationFrame(function () {
+          qinBoardFitRaf = 0;
+          fitQinTableWidths();
+        });
+      });
+      qinBoardFitObserver.observe(el.board);
+    }
     var deskModeOn = null;
     var deskMq = window.matchMedia("(min-width: 768px)");
     function applyDeskLayout() {
