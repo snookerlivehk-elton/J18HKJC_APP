@@ -1423,28 +1423,92 @@
         margin-left: 0;
       }
     }
+    /* 電腦彈層跟水位一樣：外壳不 zoom、貼滿右欄；字體放大在 .sheet-zoom，名單在內部滾 */
     html.is-desk .desk-pane > .horse-sheet,
     html.is-desk .desk-pane > .water-sheet,
     html.is-desk .desk-pane > .speed-map-sheet,
     html.is-desk .desk-pane > .cal-overlay {
       position: absolute;
-      left: 0 !important;
-      right: 0 !important;
-      bottom: 0;
-      top: 0 !important;
-      width: auto !important;
-      height: auto !important;
+      inset: 0 !important;
+      zoom: 1 !important;
+      width: 100% !important;
+      height: 100% !important;
       max-height: none !important;
+      margin: 0;
+      animation: none;
+      overflow: hidden;
+      box-sizing: border-box;
+    }
+    .sheet-zoom { display: contents; }
+    html.is-desk .desk-pane .sheet-zoom {
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 auto;
+      align-self: stretch;
+      min-height: 0;
+      width: 100%;
+      height: 100%;
+      zoom: var(--ui-scale, 1);
+      overflow: hidden;
+      box-sizing: border-box;
+    }
+    html.is-desk .desk-pane #raceCalSheet .sheet-zoom {
+      overflow: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+    html.is-desk .desk-pane .horse-sheet-body,
+    html.is-desk .desk-pane .speed-map-body,
+    html.is-desk .desk-pane .famous-tips-sheet-body,
+    html.is-desk .desk-pane .tip-record-sheet-body,
+    html.is-desk .desk-pane .synth-review-sheet-body,
+    html.is-desk .desk-pane .jt-collab-sheet-body,
+    html.is-desk .desk-pane .payout-detail-body,
+    html.is-desk .desk-pane .col-sort-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      max-height: none !important;
+      overflow: auto;
+      overscroll-behavior: contain;
+    }
+    html.is-desk .desk-pane .col-sort-list {
+      max-height: none;
+      min-height: 0;
     }
     html.is-desk .desk-pane > .cal-overlay {
-      background: var(--page);
-      padding: 12px;
-      align-items: flex-start;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
       justify-content: flex-start;
+      padding: 0 !important;
+      background: var(--page);
     }
     html.is-desk .desk-pane > .cal-overlay .cal-sheet {
-      width: calc(100% / var(--ui-scale, 1));
-      max-width: none;
+      zoom: 1 !important;
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 auto;
+      width: 100% !important;
+      max-width: none !important;
+      height: 100% !important;
+      max-height: none !important;
+      min-height: 0;
+      margin: 0;
+      padding: 0;
+      border-radius: 0;
+      box-shadow: none;
+      overflow: hidden;
+      box-sizing: border-box;
+    }
+    html.is-desk .desk-pane .cal-sheet .sheet-zoom {
+      padding: 12px 14px;
+    }
+    html.is-desk .desk-pane .payout-detail-sheet .sheet-zoom {
+      padding: 0;
+    }
+    html.is-desk .desk-pane .payout-detail-head,
+    html.is-desk .desk-pane .payout-detail-body {
+      border-radius: 0;
     }
     /* 電腦：兩個膠囊同時展開。綜合指數按內容收緊，號碼不拉开 */
     html.is-desk .capsule[data-capsule="index"] {
@@ -6774,6 +6838,7 @@
 
   <div class="cal-overlay" id="raceCalOverlay" hidden aria-hidden="true">
     <div class="cal-sheet" id="raceCalSheet" role="dialog" aria-modal="true" aria-labelledby="raceCalTitle">
+      <div class="sheet-zoom">
       <div class="cal-head">
         <div class="cal-month-nav" role="group" aria-label="選擇月份">
           <button type="button" class="cal-nav" id="raceCalPrev" aria-label="上一個月">‹</button>
@@ -6813,51 +6878,61 @@
           <span class="lg"><i class="dot os-ae"></i>阿聯酋</span>
         </div>
       </div>
+      </div>
     </div>
   </div>
 
   <div class="cal-overlay" id="payoutDetailOverlay" hidden aria-hidden="true">
     <div class="cal-sheet payout-detail-sheet" id="payoutDetailSheet" role="dialog" aria-modal="true" aria-labelledby="payoutDetailTitle">
+      <div class="sheet-zoom">
       <div class="payout-detail-head">
         <div class="payout-detail-title" id="payoutDetailTitle">派彩</div>
         <button type="button" class="payout-detail-close" id="payoutDetailClose" aria-label="關閉">×</button>
       </div>
       <div class="payout-detail-body" id="payoutDetailBody" aria-label="派彩詳情內容"></div>
+      </div>
     </div>
   </div>
 
   <div class="cal-overlay" id="synthReviewOverlay" hidden aria-hidden="true">
     <div class="cal-sheet synth-review-sheet" id="synthReviewSheet" role="dialog" aria-modal="true" aria-labelledby="synthReviewTitle">
+      <div class="sheet-zoom">
       <div class="cal-head">
         <div class="cal-title" id="synthReviewTitle">綜合評述</div>
         <button type="button" class="cal-close" id="synthReviewClose" aria-label="關閉">×</button>
       </div>
       <div class="synth-review-sheet-body" id="synthReviewBody" aria-label="綜合評述全文"></div>
+      </div>
     </div>
   </div>
 
   <div class="cal-overlay" id="jtCollabOverlay" hidden aria-hidden="true">
     <div class="cal-sheet jt-collab-sheet" id="jtCollabSheet" role="dialog" aria-modal="true" aria-labelledby="jtCollabTitle">
+      <div class="sheet-zoom">
       <div class="cal-head">
         <div class="cal-title" id="jtCollabTitle">騎練合作</div>
         <button type="button" class="cal-close" id="jtCollabClose" aria-label="關閉">×</button>
       </div>
       <div class="jt-collab-sheet-body" id="jtCollabBody" aria-label="騎師與練馬師歷史合作戰績"></div>
+      </div>
     </div>
   </div>
 
   <div class="cal-overlay" id="tipRecordOverlay" hidden aria-hidden="true">
     <div class="cal-sheet tip-record-sheet" id="tipRecordSheet" role="dialog" aria-modal="true" aria-labelledby="tipRecordTitle">
+      <div class="sheet-zoom">
       <div class="cal-head">
         <div class="cal-title" id="tipRecordTitle">心水戰績</div>
         <button type="button" class="cal-close" id="tipRecordClose" aria-label="關閉">×</button>
       </div>
       <div class="tip-record-sheet-body" id="tipRecordBody" aria-label="心水戰績詳情"></div>
+      </div>
     </div>
   </div>
 
   <div class="cal-overlay" id="famousTipsOverlay" hidden aria-hidden="true">
     <div class="cal-sheet famous-tips-sheet" id="famousTipsSheet" role="dialog" aria-modal="true" aria-labelledby="famousTipsTitle">
+      <div class="sheet-zoom">
       <div class="cal-head">
         <div class="ft-head-text">
           <div class="cal-title" id="famousTipsTitle">名家貼士</div>
@@ -6866,11 +6941,13 @@
         <button type="button" class="cal-close" id="famousTipsClose" aria-label="關閉">×</button>
       </div>
       <div class="famous-tips-sheet-body" id="famousTipsBody" aria-label="名家心水貼士"></div>
+      </div>
     </div>
   </div>
 
   <div class="cal-overlay" id="colSortOverlay" hidden aria-hidden="true">
     <div class="cal-sheet col-sort-sheet" id="colSortSheet" role="dialog" aria-modal="true" aria-labelledby="colSortTitle">
+      <div class="sheet-zoom">
       <div class="cal-head">
         <div class="cal-title" id="colSortTitle">馬匹數據排序</div>
         <button type="button" class="cal-close" id="colSortClose" aria-label="關閉">×</button>
@@ -6897,6 +6974,7 @@
         <div class="col-sort-foot">
           <button type="button" class="col-sort-reset" id="colSortReset">復位</button>
         </div>
+      </div>
       </div>
     </div>
   </div>
@@ -6999,6 +7077,7 @@
       </div>
     </div>
     <div class="speed-map-sheet" id="speedMapSheet" hidden aria-hidden="true" role="dialog" aria-modal="false" aria-labelledby="speedMapTitle">
+      <div class="sheet-zoom">
       <div class="speed-map-bar">
         <div class="speed-map-title">
           <span class="nm" id="speedMapTitle">速勢走位圖</span>
@@ -7006,8 +7085,10 @@
         <button type="button" class="speed-map-close" id="speedMapClose" aria-label="關閉走位圖">×</button>
       </div>
       <div class="speed-map-body" id="speedMapBody" aria-label="全場馬匹跑位圖"></div>
+      </div>
     </div>
     <div class="horse-sheet" id="horseSheet" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="horseSheetName">
+      <div class="sheet-zoom">
       <div class="horse-sheet-bar">
         <div class="horse-sheet-silk" id="horseSheetSilk" aria-hidden="true"></div>
         <span class="horse-sheet-id" id="horseSheetNo"></span>
@@ -7020,6 +7101,7 @@
         <button type="button" class="horse-sheet-close" id="horseSheetClose" aria-label="關閉">×</button>
       </div>
       <div class="horse-sheet-body" id="horseSheetBody"></div>
+      </div>
     </div>
   </div>
   <aside class="desk-pane is-idle" id="deskPane" aria-label="詳情"></aside>
@@ -7533,6 +7615,11 @@
       const sheet = document.getElementById(sheetId);
       const body = document.getElementById(bodyId);
       if (!overlay || !sheet || !body || overlay.hasAttribute("hidden")) return;
+      /* 電腦：外壳已貼滿右欄，名單在 .sheet-zoom 裡滾，不再按 clientHeight 寫死高度 */
+      if (document.documentElement.classList.contains("is-desk")) {
+        clearFillSheetHeight(sheetId, bodyId);
+        return;
+      }
       const avail = Math.max(0, Math.floor(overlay.clientHeight));
       if (!avail) return;
 
