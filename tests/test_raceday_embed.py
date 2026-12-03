@@ -140,6 +140,7 @@ class RacedayEmbedApiTest(unittest.TestCase):
         self.assertIn("margin-left: 16px", r.text)
         self.assertIn('html.is-desk .capsule[data-capsule="index"] .capsule-body', r.text)
         self.assertIn("html.is-desk .board-speed-map-body img", r.text)
+        self.assertIn("html.is-desk .board-shell.is-water-open #board", r.text)
         self.assertIn("openColSortSheet", r.text)
         self.assertIn("closeColSortSheet", r.text)
         self.assertIn("bindColSortSheet", r.text)

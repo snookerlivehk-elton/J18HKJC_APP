@@ -1561,6 +1561,11 @@
     .board-shell.is-speed-map-open #board {
       overflow: hidden;
     }
+    /* 電腦上水位在右側，左邊排位頁仍可上下滑 */
+    html.is-desk .board-shell.is-water-open #board {
+      overflow-x: clip;
+      overflow-y: auto;
+    }
     .water-sheet,
     .speed-map-sheet {
       position: absolute;
@@ -11987,7 +11992,7 @@
     }
     function syncWaterSheetTop() {
       if (!el.waterSheet || !el.boardShell) return;
-      if (el.board) el.board.scrollTop = 0;
+      if (el.board && !document.documentElement.classList.contains("is-desk")) el.board.scrollTop = 0;
       const shellRect = el.boardShell.getBoundingClientRect();
       const pin = document.getElementById("insightPin");
       let topPx = 0;
@@ -12286,7 +12291,7 @@
     function openWaterSheet() {
       if (!el.waterSheet) return;
       if (closeAllBoardOverlays("waterSheet") === false) return;
-      if (el.board) el.board.scrollTop = 0;
+      if (el.board && !document.documentElement.classList.contains("is-desk")) el.board.scrollTop = 0;
       if (el.boardShell) el.boardShell.classList.add("is-water-open");
       fillWaterSheet();
       el.waterSheet.removeAttribute("hidden");
