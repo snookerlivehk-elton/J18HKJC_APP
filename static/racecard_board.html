@@ -10,6 +10,15 @@
         if (window.matchMedia("(min-width: 768px)").matches) {
           document.documentElement.classList.add("is-desk");
         }
+        var desk = window.matchMedia("(min-width: 768px)").matches;
+        var id = localStorage.getItem("j18-auth-user-v1") || "guest";
+        var all = JSON.parse(localStorage.getItem("j18-member-prefs-v1") || "{}");
+        var font = all && all[id] && all[id].font;
+        var raw = font && font[desk ? "desk" : "phone"];
+        var level = (raw == null || raw === "") ? (desk ? 2 : 0) : Number(raw);
+        if (!isFinite(level)) level = desk ? 2 : 0;
+        level = Math.max(0, Math.min(2, Math.round(level)));
+        document.documentElement.style.setProperty("--ui-scale", String(1 + level * 0.1));
       } catch (e) {}
     })();
   </script>
@@ -413,17 +422,40 @@
       .topbar-menu .menu-theme .theme-track::before,
       .topbar-menu .menu-theme .theme-thumb { transition: none; }
     }
-    /* 馬匹列表／水位彈窗內容等比例縮放；水位殼本身不 zoom，避免 top 對齊被放大帶偏 */
+    /* 字體縮放：膠囊保持原尺寸，避免兩個膠囊同時展開時撐破 782 欄寬。
+       水位殼本身不 zoom，避免 top 對齊被放大帶偏。 */
+    .topbar,
+    .anno,
+    .subhead,
+    .time-scrub,
+    .horse-sheet,
+    .speed-map-sheet,
+    .cal-sheet {
+      zoom: var(--ui-scale, 1);
+    }
+    .anno,
+    .subhead,
+    .time-scrub {
+      width: 100%;
+    }
+    .horse-sheet,
+    .speed-map-sheet {
+      width: calc(100% / var(--ui-scale, 1));
+      height: calc(100% / var(--ui-scale, 1));
+    }
+    .cal-sheet {
+      width: min(calc(342px / var(--ui-scale, 1)), calc(100% / var(--ui-scale, 1)));
+    }
     #boardMain,
     #waterSheetZoom {
       transform-origin: top left;
-      zoom: var(--list-zoom, 1);
+      zoom: var(--ui-scale, 1);
     }
     @supports not (zoom: 1) {
       #boardMain,
       #waterSheetZoom {
-        transform: scale(var(--list-zoom, 1));
-        width: calc(100% / var(--list-zoom, 1));
+        transform: scale(var(--ui-scale, 1));
+        width: calc(100% / var(--ui-scale, 1));
       }
     }
 
@@ -1357,29 +1389,38 @@
       display: flex;
       flex-direction: column;
     }
-    /* 寬於手機：工作區最多 1200，左欄保持 430，右欄最多 520 */
+    /* 寬於手機：左右各最多 782（兩個膠囊同時展開的寬度），中間留 16px */
     @media (min-width: 768px) {
-      body { max-width: 1200px; }
+      body { max-width: 1580px; }
       .desk-row {
         flex-direction: row;
         align-items: stretch;
+        gap: 0;
         background: var(--page);
       }
       .board-shell {
-        flex: 0 0 430px;
-        width: 430px;
-        max-width: 430px;
+        flex: 1 1 782px;
+        width: auto;
+        max-width: 782px;
+        min-width: 0;
       }
       .desk-pane {
         display: block;
         position: relative;
-        flex: 1 1 auto;
+        flex: 1 1 782px;
+        width: auto;
         min-width: 0;
-        max-width: 520px;
+        max-width: 782px;
         min-height: 0;
-        background: var(--page);
-        border-left: 1px solid rgba(45, 62, 80, .12);
+        margin-left: 16px;
+        background: transparent;
         overflow: hidden;
+      }
+      .desk-pane.is-idle {
+        flex: 0 0 0px;
+        width: 0;
+        max-width: 0;
+        margin-left: 0;
       }
     }
     html.is-desk .desk-pane > .horse-sheet,
@@ -1402,8 +1443,8 @@
       justify-content: flex-start;
     }
     html.is-desk .desk-pane > .cal-overlay .cal-sheet {
-      width: 100%;
-      max-width: 520px;
+      width: calc(100% / var(--ui-scale, 1));
+      max-width: none;
     }
     /* 縱向：board-wrap；橫向馬匹：board-x；連贏／走位圖在 board-x 外，左右滑互不干擾 */
     .board-wrap {
@@ -6954,7 +6995,7 @@
       <div class="horse-sheet-body" id="horseSheetBody"></div>
     </div>
   </div>
-  <aside class="desk-pane" id="deskPane" aria-label="詳情"></aside>
+  <aside class="desk-pane is-idle" id="deskPane" aria-label="詳情"></aside>
   </div>
 
   <script>
@@ -6997,6 +7038,10 @@
     /* 右滑列顯示／順序（菜單「馬匹數據排序」）；預設＝官方 SCROLL_COLS 全顯 */
     const SCROLL_COL_KEYS_DEFAULT = SCROLL_COLS.map(function (c) { return c.key; });
     const COL_LAYOUT_STORE = "j18-scroll-col-layout-v1";
+    const MEMBER_PREFS_KEY = "j18-member-prefs-v1";
+    const UI_SCALE_MAX = 2;
+    let uiScaleLevel = 0;
+    let applyUiScale = function () {};
     let visibleScrollKeys = SCROLL_COL_KEYS_DEFAULT.slice();
     let hiddenScrollKeys = [];
     let colSortPick = null; /* { side: "vis"|"hid", key } */
@@ -7023,12 +7068,55 @@
     function colLabelFlat(c) {
       return String((c && c.label) || "").replace(/\n/g, "");
     }
+    function currentMemberId() {
+      try {
+        const id = localStorage.getItem("j18-auth-user-v1");
+        return id ? String(id) : "";
+      } catch (e) {
+        return "";
+      }
+    }
+    function memberPack() {
+      let all = {};
+      try {
+        const raw = localStorage.getItem(MEMBER_PREFS_KEY);
+        if (raw) all = JSON.parse(raw) || {};
+      } catch (e) {}
+      if (!all || typeof all !== "object" || Array.isArray(all)) all = {};
+      const id = currentMemberId() || "guest";
+      if (!all[id] || typeof all[id] !== "object" || Array.isArray(all[id])) all[id] = {};
+      return { all: all, id: id };
+    }
+    function writeMemberPack(pack) {
+      try { localStorage.setItem(MEMBER_PREFS_KEY, JSON.stringify(pack.all)); } catch (e) {}
+    }
+    function loadFontLevel(desk) {
+      const pack = memberPack();
+      const font = pack.all[pack.id].font || {};
+      const raw = font[desk ? "desk" : "phone"];
+      if (raw == null || raw === "") return desk ? UI_SCALE_MAX : 0;
+      const n = Number(raw);
+      if (!Number.isFinite(n)) return desk ? UI_SCALE_MAX : 0;
+      return Math.max(0, Math.min(UI_SCALE_MAX, Math.round(n)));
+    }
+    function saveFontLevel(desk, level) {
+      const pack = memberPack();
+      if (!pack.all[pack.id].font) pack.all[pack.id].font = {};
+      pack.all[pack.id].font[desk ? "desk" : "phone"] = level;
+      writeMemberPack(pack);
+    }
+    function applyFontForMode(desk) {
+      uiScaleLevel = loadFontLevel(!!desk);
+      applyUiScale();
+    }
     function saveColLayout() {
       try {
-        localStorage.setItem(COL_LAYOUT_STORE, JSON.stringify({
+        const pack = memberPack();
+        pack.all[pack.id].cols = {
           v: visibleScrollKeys.slice(),
           h: hiddenScrollKeys.slice()
-        }));
+        };
+        writeMemberPack(pack);
       } catch (e) {}
     }
     function resetColLayout(skipSave) {
@@ -7038,14 +7126,13 @@
       if (!skipSave) saveColLayout();
     }
     function loadColLayout() {
-      let raw = null;
-      try { raw = localStorage.getItem(COL_LAYOUT_STORE); } catch (e) {}
-      if (!raw) {
+      let data = null;
+      try { data = memberPack().all[memberPack().id].cols || null; } catch (e) {}
+      if (!data) {
         resetColLayout(true);
         return;
       }
       try {
-        const data = JSON.parse(raw);
         const known = {};
         SCROLL_COL_KEYS_DEFAULT.forEach(function (k) { known[k] = true; });
         const seen = {};
@@ -10763,20 +10850,10 @@
       return Number(pt.pos) || 0;
     }
     function currentListZoom() {
-      const main = document.getElementById("boardMain");
-      if (!main) return 1;
-      let z = Number(main.style.zoom);
-      if (!(z > 0)) {
-        const raw = (main.style.getPropertyValue("--list-zoom") || "").trim();
-        z = Number(raw);
-      }
-      if (!(z > 0)) {
-        try {
-          z = Number(getComputedStyle(main).zoom);
-        } catch (e) {
-          z = 1;
-        }
-      }
+      let z = NaN;
+      try {
+        z = Number(getComputedStyle(document.documentElement).getPropertyValue("--ui-scale"));
+      } catch (e) {}
       return z > 0 ? z : 1;
     }
     function syncInsightStickyHeight() {
@@ -13842,33 +13919,24 @@
           toggleTheme();
         });
       }
-      /* 列表縮放：每級 +10px／100px＝+10%，最多 2 級；復原回 0 */
-      const LIST_ZOOM_MAX = 2;
+      /* 列表縮放：每級 +10%，最多 2 級。手機預設 0，電腦預設最大；按會員分開記 */
+      const LIST_ZOOM_MAX = UI_SCALE_MAX;
       const LIST_ZOOM_STEP_PX = 10;
-      let listZoomLevel = 0;
       function listZoomFactor(level) {
         return 1 + (Number(level) || 0) * (LIST_ZOOM_STEP_PX / 100);
       }
       function syncZoomButtons() {
         menu.querySelectorAll("[data-zoom-step]").forEach(function (b) {
           const step = Number(b.getAttribute("data-zoom-step"));
-          if (step === 0) b.disabled = listZoomLevel === 0;
-          else if (step < 0) b.disabled = listZoomLevel <= 0;
-          else b.disabled = listZoomLevel >= LIST_ZOOM_MAX;
+          if (step === 0) b.disabled = uiScaleLevel === 0;
+          else if (step < 0) b.disabled = uiScaleLevel <= 0;
+          else b.disabled = uiScaleLevel >= LIST_ZOOM_MAX;
         });
       }
       function applyListZoom() {
-        const z = listZoomFactor(listZoomLevel);
-        const targets = [
-          document.getElementById("boardMain"),
-          document.getElementById("waterSheetZoom")
-        ];
-        targets.forEach(function (node) {
-          if (!node) return;
-          node.style.setProperty("--list-zoom", String(z));
-          /* 部分 WebKit 對 CSS 變數 zoom 支援不穩，同步寫入 */
-          try { node.style.zoom = String(z); } catch (e) {}
-        });
+        const z = listZoomFactor(uiScaleLevel);
+        document.documentElement.style.setProperty("--ui-scale", String(z));
+        document.documentElement.style.setProperty("--list-zoom", String(z));
         syncZoomButtons();
         fitScrollColWidths();
         fitQinTableWidths();
@@ -13894,11 +13962,12 @@
       }
       function setListZoomLevel(next) {
         const n = Math.max(0, Math.min(LIST_ZOOM_MAX, Number(next) || 0));
-        if (n === listZoomLevel) {
+        if (n === uiScaleLevel) {
           syncZoomButtons();
           return;
         }
-        listZoomLevel = n;
+        uiScaleLevel = n;
+        saveFontLevel(window.matchMedia("(min-width: 768px)").matches, n);
         applyListZoom();
       }
       function setOpen(on) {
@@ -13941,7 +14010,7 @@
           ev.stopPropagation();
           const step = Number(zoomBtn.getAttribute("data-zoom-step"));
           if (step === 0) setListZoomLevel(0);
-          else setListZoomLevel(listZoomLevel + step);
+          else setListZoomLevel(uiScaleLevel + step);
           return;
         }
         const item = ev.target && ev.target.closest ? ev.target.closest("button[data-nav]") : null;
@@ -14072,7 +14141,7 @@
       const main = document.getElementById("boardMain");
       if (main) {
         const mo = new MutationObserver(function () {
-          if (listZoomLevel > 0) {
+          if (uiScaleLevel > 0) {
             fitScrollColWidths();
             fitQinTableWidths();
             syncHeadScrollLeft();
@@ -14081,6 +14150,8 @@
         });
         mo.observe(main, { childList: true });
       }
+      applyUiScale = applyListZoom;
+      applyFontForMode(window.matchMedia("(min-width: 768px)").matches);
     })();
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(function () { renderBoard(); });
@@ -14096,6 +14167,7 @@
       document.documentElement.classList.toggle("is-desk", desk);
       if (desk === deskModeOn) return;
       deskModeOn = desk;
+      applyFontForMode(desk);
       var pane = document.getElementById("deskPane");
       var shell = document.querySelector(".board-shell");
       var row = document.querySelector(".desk-row");
@@ -14122,6 +14194,26 @@
         if (typeof syncWaterSheetTop === "function") syncWaterSheetTop();
         if (typeof syncSpeedMapSheetTop === "function") syncSpeedMapSheetTop();
         if (typeof syncOpenBoardOverlaysTop === "function") syncOpenBoardOverlaysTop();
+        syncDeskPaneIdle();
+      });
+      syncDeskPaneIdle();
+    }
+    function syncDeskPaneIdle() {
+      var pane = document.getElementById("deskPane");
+      if (!pane) return;
+      var open = false;
+      for (var i = 0; i < pane.children.length; i++) {
+        if (!pane.children[i].hasAttribute("hidden")) { open = true; break; }
+      }
+      pane.classList.toggle("is-idle", !open);
+    }
+    var deskPaneEl = document.getElementById("deskPane");
+    if (deskPaneEl && window.MutationObserver) {
+      new MutationObserver(syncDeskPaneIdle).observe(deskPaneEl, {
+        attributes: true,
+        subtree: true,
+        attributeFilter: ["hidden"],
+        childList: true
       });
     }
     if (deskMq.addEventListener) deskMq.addEventListener("change", applyDeskLayout);
