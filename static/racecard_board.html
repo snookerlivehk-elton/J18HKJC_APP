@@ -11187,8 +11187,9 @@
     function toggleCapsuleDrop(which) {
       const drop = document.getElementById("capsuleDrop");
       const open = drop && !drop.hasAttribute("hidden") && capsuleDropOpen;
-      const same = open && capsuleActive === which;
-      if (same) closeCapsuleDrop();
+      const kind = drop && drop.getAttribute("data-drop-kind");
+      /* 收起看這份下拉自己的種類。電腦上兩個膠囊同時展開，capsuleActive 仍停在綜合指數 */
+      if (open && kind === which) closeCapsuleDrop();
       else openCapsuleDrop(which);
     }
     function setCapsuleActive(which) {
@@ -11237,7 +11238,11 @@
         }
       }
       syncPayoutStatusBadge();
-      if (capsuleDropOpen) renderCapsuleDrop(capsuleActive);
+      if (capsuleDropOpen) {
+        const drop = document.getElementById("capsuleDrop");
+        const kind = drop && drop.getAttribute("data-drop-kind");
+        renderCapsuleDrop(kind === "payout" || kind === "index" ? kind : capsuleActive);
+      }
     }
     function syncPayoutStatusBadge() {
       const payoutStatus = document.getElementById("capsulePayoutStatus");

@@ -366,6 +366,7 @@ class RacedayEmbedApiTest(unittest.TestCase):
         self.assertIn('data-drop-kind="payout"', r.text)
         self.assertIn(".capsule-drop[data-drop-kind=\"payout\"] .cap-drop-bar", r.text)
         self.assertIn("toggleCapsuleDrop", r.text)
+        self.assertIn("open && kind === which", r.text)
         self.assertIn("INDEX_STRATEGIES", r.text)
         self.assertIn("indexStrategyPinned", r.text)
         self.assertIn("indexPicksForStrategy", r.text)
