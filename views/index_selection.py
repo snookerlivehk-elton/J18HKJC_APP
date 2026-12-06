@@ -75,8 +75,10 @@ div[class*="st-key-idxsum_"] button {
   background: transparent !important;
   border: 1px solid transparent !important;
   color: inherit !important;
-  text-align: left !important;
+  display: flex !important;
+  align-items: center !important;
   justify-content: flex-start !important;
+  text-align: left !important;
   font-weight: 650 !important;
   padding: 0.28rem 0.5rem !important;
   box-shadow: none !important;
@@ -84,7 +86,17 @@ div[class*="st-key-idxsum_"] button {
   line-height: 1.35 !important;
   border-radius: 8px !important;
 }
-div[class*="st-key-idxsum_"] button p { text-align: left !important; }
+div[class*="st-key-idxsum_"] button > div,
+div[class*="st-key-idxsum_"] button span,
+div[class*="st-key-idxsum_"] .stMarkdownEllipsis,
+div[class*="st-key-idxsum_"] button p {
+  width: 100% !important;
+  max-width: 100% !important;
+  display: flex !important;
+  justify-content: flex-start !important;
+  text-align: left !important;
+  margin: 0 !important;
+}
 div[class*="st-key-idxsum_"] button[data-testid="stBaseButton-primary"] {
   background: rgba(217, 119, 6, 0.22) !important;
   border-color: #d97706 !important;
