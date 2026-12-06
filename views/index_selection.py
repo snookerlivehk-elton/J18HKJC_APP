@@ -67,12 +67,34 @@ st.markdown(
 .idx-chip.is-3 { background:#9a3412; }
 .idx-empty { color:#94a3b8; }
 .idx-rate { font-variant-numeric: tabular-nums; font-weight:700; white-space:nowrap; }
-.idx-sum { display:flex; align-items:baseline; gap:0.75rem; padding:0.15rem 0;
+.idx-sum { display:flex; align-items:center; gap:0.75rem; padding:0.1rem 0;
   border-bottom:1px solid rgba(148,163,184,0.25); }
-.idx-sum-name { flex:1 1 auto; min-width:0; }
-.idx-sum-name b { margin-right:0.45rem; }
-.idx-sum-note { color:#64748b; font-size:0.85rem; }
+.idx-sum-note { color:#64748b; font-weight:500; }
 .idx-sum-meta { color:#64748b; font-size:0.8rem; font-weight:500; margin-left:0.45rem; }
+div[class*="st-key-idxsum_"] button {
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  color: inherit !important;
+  text-align: left !important;
+  justify-content: flex-start !important;
+  font-weight: 650 !important;
+  padding: 0.28rem 0.5rem !important;
+  box-shadow: none !important;
+  white-space: normal !important;
+  line-height: 1.35 !important;
+  border-radius: 8px !important;
+}
+div[class*="st-key-idxsum_"] button p { text-align: left !important; }
+div[class*="st-key-idxsum_"] button[data-testid="stBaseButton-primary"] {
+  background: rgba(217, 119, 6, 0.22) !important;
+  border-color: #d97706 !important;
+  box-shadow: inset 3px 0 0 #d97706 !important;
+}
+.idx-race { margin: 0.28rem 0; padding: 0.35rem 0.55rem; border-radius: 8px;
+  border: 1px solid transparent; }
+.idx-race.is-on { background: rgba(217, 119, 6, 0.18);
+  border-color: #d97706; box-shadow: inset 3px 0 0 #d97706; }
+.idx-race-head { margin-bottom: 0.2rem; }
 </style>
 """,
     unsafe_allow_html=True,
@@ -126,23 +148,34 @@ def _board() -> None:
         return
 
     st.subheader(meeting or "赛日未知")
-    st.caption("入围写成「本赛日（累积）」。括号里是以往赛日加在一起的入围率。")
-    rows = []
+    st.caption("入围写成「本赛日（累积）」。括号里是以往赛日加在一起的入围率。点一行，下面各场同一策略会亮出来，再点一次取消。")
+    focus = str(st.session_state.get("idx_focus") or "")
     for strategy_id, label, note in STRATEGY_SPECS:
         day = day_rates.get(strategy_id) or {}
         total = cumulative_rates.get(strategy_id) or {}
         day_races = int(day.get("races") or 0)
         total_races = int(total.get("races") or 0)
-        rows.append(
-            "<div class='idx-sum'>"
-            f"<div class='idx-sum-name'><b>{label}</b>"
-            f"<span class='idx-sum-note'>{note}</span></div>"
-            f"<div class='idx-rate'>{_pct(day.get('rate'))}"
-            f"（{_pct(total.get('rate'))}）"
-            f"<span class='idx-sum-meta'>本日 {day_races} 场 · 累计 {total_races} 场</span></div>"
-            "</div>"
-        )
-    st.markdown("".join(rows), unsafe_allow_html=True)
+        name_col, rate_col = st.columns([5, 2], vertical_alignment="center")
+        with name_col:
+            picked = st.button(
+                f"{label}　{note}",
+                key=f"idxsum_{strategy_id}",
+                use_container_width=True,
+                type="primary" if focus == strategy_id else "secondary",
+            )
+        with rate_col:
+            st.markdown(
+                "<div class='idx-sum'>"
+                f"<div class='idx-rate'>{_pct(day.get('rate'))}"
+                f"（{_pct(total.get('rate'))}）"
+                f"<span class='idx-sum-meta'>本日 {day_races} 场 · 累计 {total_races} 场</span></div>"
+                "</div>",
+                unsafe_allow_html=True,
+            )
+        if picked:
+            st.session_state["idx_focus"] = "" if focus == strategy_id else strategy_id
+            st.rerun()
+    focus = str(st.session_state.get("idx_focus") or "")
 
     st.divider()
     for race in board["races"]:
@@ -154,11 +187,15 @@ def _board() -> None:
                 total = cumulative_rates.get(item["id"]) or {}
                 placed = item.get("placed")
                 tail = f"本场 {placed}/{len(item['picks'])}" if placed is not None else "本场未派彩"
+                on = " is-on" if focus and item["id"] == focus else ""
                 st.markdown(
-                    f"**{item['label']}** · {_pct(day.get('rate'))}"
-                    f"（{_pct(total.get('rate'))}） · {tail}",
+                    f"<div class='idx-race{on}'>"
+                    f"<div class='idx-race-head'><b>{item['label']}</b> · {_pct(day.get('rate'))}"
+                    f"（{_pct(total.get('rate'))}） · {tail}</div>"
+                    f"{_numbers(item['picks'], item['marks'])}"
+                    "</div>",
+                    unsafe_allow_html=True,
                 )
-                st.markdown(_numbers(item["picks"], item["marks"]), unsafe_allow_html=True)
 
 
 _board()
