@@ -6,6 +6,9 @@ Join key（與 api_jjjc 契約一致）：
   - horse_no
   - runner_id = {race_id}_{horse_no}（與既有 racecard_crawler 一致）
 
+export 空時預設會先 `POST /api/racecard/fetch` 再 re-export（同 results 鏈），
+避免作戰室卡在「無排位」而上游其實只差一槍 fetch。
+
 環境變數：
   - JJJC_API_BASE 或 JJJC_RESULTS_API_BASE：api_jjjc 根網址（勿尾斜線）
   - DATABASE_URL 或 DATABASE_URL_SYNC
@@ -104,6 +107,57 @@ def fetch_export(
     if not isinstance(payload, dict):
         raise ValueError("export 回應非 JSON object")
     return payload
+
+
+def trigger_racecard_fetch(
+    race_date: str,
+    venue: str,
+    *,
+    base_url: Optional[str] = None,
+    timeout: float = 120.0,
+) -> Dict[str, Any]:
+    """
+    上游主動抓官方排位：POST {base}/api/racecard/fetch?date=&venue=
+
+    export 空時必須先打呢步，否則 tick 永遠「無排位」而上游只差一槍 fetch。
+    """
+    base = _api_base(base_url)
+    if not base:
+        return {"ok": False, "error": "未設定 JJJC_API_BASE"}
+    v = str(venue or "").strip().upper()
+    if v not in {"ST", "HV"}:
+        return {"ok": False, "error": f"venue 必須係 ST|HV，收到：{venue!r}"}
+    params = {"date": _normalize_date(race_date), "venue": v}
+    url = f"{base}/api/racecard/fetch"
+    try:
+        with httpx.Client(timeout=timeout, follow_redirects=True) as client:
+            r = client.post(url, params=params)
+        try:
+            parsed = r.json()
+            body = parsed if isinstance(parsed, dict) else {"raw": parsed}
+        except Exception:
+            body = {"raw_text": (r.text or "")[:300]}
+        if r.status_code >= 400:
+            return {
+                "ok": False,
+                "status_code": r.status_code,
+                "error": f"HTTP {r.status_code}",
+                "url": url,
+                "response": body,
+            }
+        return {
+            "ok": bool(body.get("ok", True)),
+            "status_code": r.status_code,
+            "url": url,
+            "race_date": body.get("race_date") or params["date"],
+            "venue_code": body.get("venue_code") or v,
+            "race_count": _safe_int(body.get("race_count")),
+            "runner_count": _safe_int(body.get("runner_count")),
+            "race_ids": body.get("race_ids"),
+            "response": body,
+        }
+    except Exception as e:
+        return {"ok": False, "error": str(e), "url": url}
 
 
 def load_payload_file(path: str) -> Dict[str, Any]:
@@ -383,7 +437,15 @@ def sync_meeting(
     race_no: Optional[int] = None,
     from_file: Optional[str] = None,
     base_url: Optional[str] = None,
+    *,
+    auto_fetch: bool = True,
 ) -> Dict[str, Any]:
+    """拉取（或讀檔）後 upsert；供 CLI 與 meeting_pipeline／meeting_tick 呼叫。
+
+    export 空時（預設）會先 POST /api/racecard/fetch 再重試 export，
+    避免 tick 永遠卡在「無排位」而上游其實只差一槍 fetch。
+    """
+    upstream_fetch: Optional[Dict[str, Any]] = None
     if from_file:
         payload = load_payload_file(from_file)
     else:
@@ -393,15 +455,60 @@ def sync_meeting(
             race_no=race_no,
             base_url=base_url,
         )
-    if not payload.get("races") and not from_file:
+        if auto_fetch and not list(payload.get("races") or []):
+            upstream_fetch = trigger_racecard_fetch(
+                racing_date, course, base_url=base_url
+            )
+            try:
+                payload = fetch_export(
+                    race_date=racing_date,
+                    venue=course,
+                    race_no=race_no,
+                    base_url=base_url,
+                )
+            except Exception as e:
+                return {
+                    "ok": False,
+                    "waiting": False,
+                    "error": f"racecard fetch 後 re-export 失敗：{e}",
+                    "upstream_fetch": upstream_fetch,
+                    "racing_date": _normalize_date(racing_date),
+                    "course": str(course or "").upper(),
+                }
+
+    races = list(payload.get("races") or [])
+    if not races and not from_file:
+        detail = "export 無排位"
+        if upstream_fetch is not None:
+            if upstream_fetch.get("ok"):
+                detail = (
+                    "export 無排位（已自動 racecard fetch；"
+                    f"fetch race_count={upstream_fetch.get('race_count') or 0}；"
+                    "官方可能尚未上架）"
+                )
+            else:
+                detail = (
+                    "export 無排位（自動 racecard fetch 失敗："
+                    f"{upstream_fetch.get('error') or upstream_fetch.get('status_code')}）"
+                )
         return {
-            "ok": False,
-            "error": "export 無排位（請先對該日跑 jjjc racecard fetch）。",
+            "ok": True,
+            "waiting": True,
+            "error": None,
+            "detail": detail,
             "payload_keys": list(payload.keys()),
+            "upstream_fetch": upstream_fetch,
+            "racing_date": _normalize_date(racing_date),
+            "course": str(course or "").upper(),
+            "race_count": 0,
+            "runner_upserted": 0,
         }
     out = upsert_payload(payload)
     out["racing_date"] = _normalize_date(racing_date)
     out["course"] = course.upper()
+    if upstream_fetch is not None:
+        out["upstream_fetch"] = upstream_fetch
+        out["auto_fetched"] = True
     return out
 
 
