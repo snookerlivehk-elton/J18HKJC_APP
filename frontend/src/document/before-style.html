@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="utf-8" />
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("j18-racecard-theme");
+        if (t === "dark") document.documentElement.setAttribute("data-theme", "dark");
+        if (window.matchMedia("(min-width: 768px)").matches) {
+          document.documentElement.classList.add("is-desk");
+        }
+        var desk = window.matchMedia("(min-width: 768px)").matches;
+        var id = localStorage.getItem("j18-auth-user-v1") || "guest";
+        var all = JSON.parse(localStorage.getItem("j18-member-prefs-v1") || "{}");
+        var font = all && all[id] && all[id].font;
+        var raw = font && font[desk ? "desk" : "phone"];
+        var level = (raw == null || raw === "") ? (desk ? 2 : 0) : Number(raw);
+        if (!isFinite(level)) level = desk ? 2 : 0;
+        level = Math.max(0, Math.min(2, Math.round(level)));
+        document.documentElement.style.setProperty("--ui-scale", String(1 + level * 0.1));
+      } catch (e) {}
+    })();
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>排位 · J18</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  
