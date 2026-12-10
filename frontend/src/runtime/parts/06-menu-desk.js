@@ -487,7 +487,8 @@
           if (node) shell.appendChild(node);
         });
         document.querySelectorAll(".cal-overlay").forEach(function (node) {
-          document.body.insertBefore(node, row);
+          /* .desk-row 在 Vue 的 #app 里，不是 body 的直接子节点。插到它的父节点上，手机切回来才搬得出右栏。 */
+          if (row.parentNode) row.parentNode.insertBefore(node, row);
         });
       }
       requestAnimationFrame(function () {
