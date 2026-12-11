@@ -1348,6 +1348,10 @@ class RacedayEmbedApiTest(unittest.TestCase):
         self.assertIn("wwww5678", text)
         self.assertIn("j18-auth-user-v1", text)
         self.assertIn("min-width: 768px", text)
+        self.assertIn("max-width: 1568px", text)
+        self.assertIn("max-width: 782px", text)
+        self.assertIn("max-width: 440px", text)
+        self.assertNotIn("max-width: 430px", text)
 
     def test_racecard_profile_page(self):
         from pathlib import Path
