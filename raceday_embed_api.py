@@ -24,6 +24,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from app_version import get_version
+from racecard_page import compose_racecard_html
 from raceday_embed_payload import (
     build_public_meetings,
     build_public_race_view,
@@ -34,7 +35,6 @@ from raceday_embed_payload import (
 _ROOT = Path(__file__).resolve().parent
 _HTML_PATH = _ROOT / "static" / "raceday_embed.html"
 _PC_HTML_PATH = _ROOT / "static" / "raceday_pc.html"
-_RACECARD_HTML_PATH = _ROOT / "static" / "racecard_board.html"
 
 # 允許被 j18.hk PC 頁 iframe 嵌入
 _FRAME_ANCESTORS = os.getenv(
@@ -84,10 +84,7 @@ def mount_raceday_embed(app: FastAPI) -> None:
     @app.get("/embed/racecard", response_class=HTMLResponse, include_in_schema=False)
     def embed_racecard_board():
         """排位表設計稿：左鎖馬號／馬名／檔／賠，右滑其餘欄，點表頭整行排序。"""
-        if _RACECARD_HTML_PATH.is_file():
-            html = _RACECARD_HTML_PATH.read_text(encoding="utf-8")
-        else:
-            html = "<!DOCTYPE html><html><body><p>racecard_board.html missing</p></body></html>"
+        html = compose_racecard_html()
         return HTMLResponse(content=html, headers=_embed_headers())
 
     @app.get("/embed/api/health")

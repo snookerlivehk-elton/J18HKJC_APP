@@ -1,0 +1,8 @@
+/* 挂载点承接原来直接放在 body 下的纵向伸缩。body 自身的宽度和配色规则不动。 */
+#app {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+}
