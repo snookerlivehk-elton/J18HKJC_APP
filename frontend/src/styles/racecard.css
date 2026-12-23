@@ -2040,17 +2040,17 @@
     .wh-line .wv {
       width: 1.25em;
       min-width: 1.25em;
-      color: var(--text);
+      color: #e74c3c;
     }
     .wh-line .fv {
       width: 100%;
-      color: #5b6575;
+      color: #2f7fc0;
     }
+    /* 水位紅、流量藍：獨贏／位置／WP 三行同一套，方便對照 */
     .wh-line.pla .wv,
-    .wh-line.pla .fv { color: #7b8494; }
-    /* 第三行 WP（獨贏+位置混合池）：再淡一級，與獨贏／位置分層 */
-    .wh-line.wp .wv,
-    .wh-line.wp .fv { color: #8a93a3; }
+    .wh-line.wp .wv { color: #e74c3c; }
+    .wh-line.pla .fv,
+    .wh-line.wp .fv { color: #2f7fc0; }
     .wh-line .muted { color: var(--muted); }
     /* 升＝綠↖，降＝紅↙；預設隱藏佔位，僅十字高亮行／列顯示，減少眼花 */
     .wh-arr {
@@ -6531,6 +6531,13 @@
     html[data-theme="dark"] .wp-odds .wp {
       color: #7b8494;
     }
+    html[data-theme="dark"] .wh-line .wv,
+    html[data-theme="dark"] .wh-line.pla .wv,
+    html[data-theme="dark"] .wh-line.wp .wv { color: #ff7a6a; }
+    html[data-theme="dark"] .wh-line .fv,
+    html[data-theme="dark"] .wh-line.pla .fv,
+    html[data-theme="dark"] .wh-line.wp .fv { color: #6eb3e0; }
+    html[data-theme="dark"] .wh-line .muted { color: #8b93a0; }
     html[data-theme="dark"] .comment {
       color: #b0b8c4;
     }
