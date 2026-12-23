@@ -24,7 +24,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 from uuid import uuid4
 
 import pandas as pd
@@ -35,6 +35,14 @@ from factor_calculator import FactorCalculator
 from inference_engine import InferenceEngine, scores_to_win_probs
 from score_share import scores_to_share_probs, select_picks_by_share
 from etl_pipeline import USE_SQLITE, SQLITE_DB_PATH, resolve_database_url
+from hit_pool_returns import (
+    POOL_SPECS,
+    add_settle,
+    empty_bucket,
+    finalize_bucket,
+    index_payouts,
+    settle_pool_bet,
+)
 import os
 
 if USE_SQLITE:
@@ -1606,6 +1614,133 @@ class FactorCalibration:
                 "t4": "全部推介覆蓋 1–4",
             },
             "coverage_buckets": cov_buckets,
+        }
+        return stats, meta
+
+    def evaluate_pool_returns(
+        self,
+        batch_ids: Optional[List[str]] = None,
+        only_settled: bool = True,
+    ) -> Tuple[pd.DataFrame, dict]:
+        """
+        各訊號按命中率同一套頭兩／頭三位，假設每注 $10，
+        用官方 WIN／PLACE／QUINELLA／QUINELLA PLACE 派彩結算累計回報。
+        """
+        batches = self.list_batches()
+        if batches.empty:
+            return pd.DataFrame(), {"error": "尚無快照。請於賽前建立預測快照。"}
+
+        if batch_ids:
+            use = batches[batches["batch_id"].isin(batch_ids)]
+        elif only_settled:
+            use = batches[batches["settled_at"].notna()]
+        else:
+            use = batches[batches["n_filled"] > 0]
+
+        if use.empty:
+            return pd.DataFrame(), {
+                "error": "尚無已結算快照。請等 J18 賽果入庫後執行「結算快照」。",
+                "n_batches": 0,
+            }
+
+        ids = use["batch_id"].tolist()
+        ph = ", ".join([f":b{i}" for i in range(len(ids))])
+        params = {f"b{i}": bid for i, bid in enumerate(ids)}
+        snaps = pd.read_sql(
+            text(f"SELECT * FROM prediction_snapshots WHERE batch_id IN ({ph})"),
+            self.engine,
+            params=params,
+        )
+        snaps = snaps[snaps["finish_order_num"].notna()].copy()
+        if snaps.empty:
+            return pd.DataFrame(), {"error": "快照尚未回填名次"}
+
+        race_ids = sorted({str(x) for x in snaps["race_id"].tolist() if x})
+        payout_rows: List[dict] = []
+        if race_ids:
+            rph = ", ".join([f":r{i}" for i in range(len(race_ids))])
+            rparams = {f"r{i}": rid for i, rid in enumerate(race_ids)}
+            try:
+                pay_df = pd.read_sql(
+                    text(
+                        "SELECT race_id, bet_type, combination, payout_amount "
+                        f"FROM payouts WHERE race_id IN ({rph})"
+                    ),
+                    self.engine,
+                    params=rparams,
+                )
+                payout_rows = pay_df.to_dict(orient="records")
+            except Exception as e:
+                return pd.DataFrame(), {
+                    "error": f"讀取派彩失敗：{e}",
+                    "n_batches": len(ids),
+                }
+
+        indexed = index_payouts(payout_rows)
+        n_races_with_payout = sum(1 for rid in race_ids if indexed.get(rid))
+        rows = []
+        for label, col, _w in SIGNAL_DEFS:
+            buckets = {pool: empty_bucket() for pool, _name, _n in POOL_SPECS}
+            scored = 0
+            for (_bid, rid), g in snaps.groupby(["batch_id", "race_id"]):
+                if col not in g.columns:
+                    continue
+                vals = pd.to_numeric(g[col], errors="coerce")
+                if col == "sg_contrib" and vals.fillna(0).abs().lt(1e-12).all():
+                    continue
+                if col == "ai_combo" and vals.isna().all():
+                    continue
+                if col == "fused_share" and vals.isna().all():
+                    continue
+                top2, _all_picks, top3 = ranked_picks_for_signal(g, col)
+                if top2.empty:
+                    continue
+                scored += 1
+                race_pay = indexed.get(str(rid)) or {}
+                top2_nos = [int(x) for x in top2["horse_no"].tolist()]
+                top3_nos = [int(x) for x in top3["horse_no"].tolist()]
+                for pool, _name, n_need in POOL_SPECS:
+                    horses = top2_nos if n_need == 2 else top3_nos
+                    settled = settle_pool_bet(
+                        pool=pool,
+                        horse_nos=horses,
+                        dividends=race_pay.get(pool) or {},
+                    )
+                    if settled is None:
+                        continue
+                    add_settle(buckets[pool], settled)
+
+            row: Dict[str, Any] = {"訊號": label, "有效場次": scored}
+            for pool, name, _n in POOL_SPECS:
+                fin = finalize_bucket(buckets[pool])
+                row[f"{name}場次"] = fin["場次"]
+                row[f"{name}成本"] = fin["成本"]
+                row[f"{name}派彩"] = fin["派彩"]
+                row[f"{name}淨回報"] = fin["淨回報"]
+                row[f"{name}回報率%"] = fin["回報率%"]
+                row[f"{name}中獎注數"] = fin["中獎注數"]
+            rows.append(row)
+
+        stats = pd.DataFrame(rows)
+        if not stats.empty and "獨贏回報率%" in stats.columns:
+            stats = stats.sort_values(
+                by=["獨贏回報率%", "有效場次"],
+                ascending=[False, False],
+                kind="mergesort",
+                na_position="last",
+            ).reset_index(drop=True)
+
+        meta = {
+            "n_batches": len(ids),
+            "n_races": int(snaps.groupby(["batch_id", "race_id"]).ngroups),
+            "n_races_with_payout": n_races_with_payout,
+            "unit_stake": 10,
+            "note": (
+                "假設每注 $10。獨贏／位置買推介頭兩位（成本 $20）；"
+                "WQ／PQ 買推介頭三位的 3 組（成本 $30）。"
+                "淨回報＝官方派彩合計−成本；回報率＝淨回報／成本。"
+                "缺該池派彩的場次不計入該池。"
+            ),
         }
         return stats, meta
 

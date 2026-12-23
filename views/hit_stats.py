@@ -4,6 +4,7 @@
 展示各因子與推介軌道的 WIN／PLA／WQ／PQ／T3／T4，以及各賽日 Top 5，
 方便依單獨統計挑選參考訊號（非僅綜合推介）。
 讀自 hit_rate_day_snapshots（結算時寫入）；缺則自動補算。
+另以官方派彩結算獨贏／位置／WQ／PQ 假設投注回報（每注 $10）。
 """
 from __future__ import annotations
 
@@ -23,7 +24,7 @@ else:
     st.markdown(
         """
 <style>
-.block-container { max-width: 720px !important; }
+.block-container { max-width: 960px !important; }
 </style>
         """,
         unsafe_allow_html=True,
@@ -42,7 +43,11 @@ st.markdown(
 **規則摘要**  
 WIN＝推介頭兩位任一第 1　·　PLA＝頭兩位任一前 {PLA_FINISH_MAX}　·　
 WQ＝頭三位含冠及亞　·　PQ＝頭三位命中冠亞季其中≥2席　·　
-T3／T4＝全部推介覆蓋冠亞季（殿）
+T3／T4＝全部推介覆蓋冠亞季（殿）  
+
+**回報摘要**  
+獨贏／位置＝頭兩位各 $10　·　WQ／PQ＝頭三位三組各 $10　·　
+淨回報＝官方派彩−成本　·　回報率＝淨回報／成本
 """
 )
 
@@ -211,7 +216,14 @@ def _ad_promo(batch_key: tuple | None):
     )
 
 
-ad_races, ad_summary, ad_meta = _ad_promo(batch_key)
+try:
+    ad_races, ad_summary, ad_meta = _ad_promo(batch_key)
+except Exception as e:
+    ad_races, ad_summary, ad_meta = (
+        pd.DataFrame(),
+        pd.DataFrame(),
+        {"error": f"廣告宣傳命中暫不可用：{e}"},
+    )
 if ad_meta.get("error"):
     st.info(ad_meta["error"])
 elif ad_races.empty:
@@ -230,6 +242,83 @@ else:
 
     st.divider()
     render_ad_archive_panel(key_prefix="hit_arch", show_pre_race=False, show_post_race=True)
+
+# —— 彩池回報 ——
+st.subheader("④ 假設投注回報（每注 $10）")
+st.caption(
+    "獨贏、位置：各因子／軌道推介頭兩位，每匹 $10，每場成本 $20。"
+    "WQ、PQ：推介頭三位組成 3 注，每場成本 $30。"
+    "派彩用賽後官方 WIN／PLACE／QUINELLA／QUINELLA PLACE；"
+    "淨回報＝派彩合計−成本，回報率＝淨回報／成本。"
+    "只供對照，不構成投注建議。"
+)
+
+
+@st.cache_data(ttl=120, show_spinner="結算彩池回報…")
+def _pool_returns(batch_key: tuple | None):
+    ids = list(batch_key) if batch_key else None
+    return FactorCalibration().evaluate_pool_returns(
+        batch_ids=ids, only_settled=True
+    )
+
+
+ret_df, ret_meta = _pool_returns(batch_key)
+if ret_meta.get("error"):
+    st.info(ret_meta["error"])
+elif ret_df.empty:
+    st.info("尚無回報統計。")
+else:
+    st.caption(
+        f"{ret_meta.get('note', '')}　"
+        f"有派彩場次 {ret_meta.get('n_races_with_payout', 0)}／"
+        f"{ret_meta.get('n_races', 0)}"
+    )
+    pool_choice = st.selectbox(
+        "回報彩池",
+        ["獨贏", "位置", "WQ", "PQ"],
+        index=0,
+        key="hit_return_pool",
+    )
+    rate_col = f"{pool_choice}回報率%"
+    show_ret = ret_df.copy()
+    if rate_col in show_ret.columns:
+        show_ret = show_ret.sort_values(
+            by=[rate_col, "有效場次"],
+            ascending=[False, False],
+            kind="mergesort",
+            na_position="last",
+        ).reset_index(drop=True)
+    view_cols = [
+        c
+        for c in [
+            "訊號",
+            f"{pool_choice}場次",
+            f"{pool_choice}成本",
+            f"{pool_choice}派彩",
+            f"{pool_choice}淨回報",
+            f"{pool_choice}回報率%",
+            f"{pool_choice}中獎注數",
+            "有效場次",
+        ]
+        if c in show_ret.columns
+    ]
+    st.dataframe(show_ret[view_cols], use_container_width=True, hide_index=True, height=420)
+
+    fused = ret_df[ret_df["訊號"] == "綜合推介"]
+    if not fused.empty:
+        fr = fused.iloc[0]
+        has_any = any(int(fr.get(f"{name}場次") or 0) > 0 for name in ("獨贏", "位置", "WQ", "PQ"))
+        if has_any:
+            c1, c2, c3, c4 = st.columns(4)
+            for col, name in ((c1, "獨贏"), (c2, "位置"), (c3, "WQ"), (c4, "PQ")):
+                rate = fr.get(f"{name}回報率%")
+                net = fr.get(f"{name}淨回報")
+                n = int(fr.get(f"{name}場次") or 0)
+                col.metric(
+                    f"綜合推介 {name}",
+                    "—" if n <= 0 or rate is None or (isinstance(rate, float) and pd.isna(rate)) else f"{rate:.1f}%",
+                    None if n <= 0 or net is None or (isinstance(net, float) and pd.isna(net)) else f"淨回報 {net:.1f}",
+                )
 
 
 if is_admin():
