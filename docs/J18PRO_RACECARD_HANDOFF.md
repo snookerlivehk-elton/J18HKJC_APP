@@ -2,7 +2,7 @@
 
 > 面向接手同事的工程文档。产品文案用繁体（zh-HK）；本文用简体方便阅读。  
 > 文档对应线上约 **`0.2.364`**（以 SERVER2 `package.json` / `VERSION` 为准）。  
-> 主工作文件：`static/racecard_board.html`（单文件 HTML + CSS + JS，约 1.2 万行）。
+> 主工作文件：`frontend/`（Vue 3）。样式、壳组件和原交互脚本从原单文件拆出，浏览器入口是 `frontend/index.html`，构建后为 `dist/index.html`。
 
 ---
 
@@ -24,8 +24,8 @@ j18 手机端风格的 **赛马排位页原型 / 业务页**：
 
 | 路径 | 用途 | 入口 |
 |------|------|------|
-| **本仓库 FastAPI embed** | 本地/测 HTML、契约测试 | `GET /embed/racecard` → 读 `static/racecard_board.html`（见 `raceday_embed_api.py`） |
-| **SERVER2 j18pro（验收真源）** | 产品手机验收 | 静态文件 `/root/j18pro/public/racecard.html`，PM2 `j18pro`，端口 **3030** |
+| **本仓库 FastAPI embed** | 本地/测 HTML、契约测试 | `GET /embed/racecard` → 按 `frontend/src` 拼回整页（见 `racecard_page.py`） |
+| **SERVER2 j18pro（验收真源）** | 产品手机验收 | 静态目录 `/root/j18pro/public/`，入口 `index.html`，PM2 `j18pro`，端口 **3030** |
 
 验收地址：
 
@@ -43,7 +43,7 @@ http://120.77.253.95:3030/racecard.html
 
 | 路径 | 说明 |
 |------|------|
-| `static/racecard_board.html` | **唯一主实现**（结构 / 样式 / 逻辑都在此） |
+| `frontend/` | **排位页主实现**（Vue 3 壳 + `src/styles/racecard.css` + `src/runtime/parts`） |
 | `raceday_embed_api.py` | 仓库内 `/embed/racecard` 挂载 |
 | `tests/test_raceday_embed.py` | 大量字符串断言锁 UI/行为（`test_racecard_board_prototype_serves`） |
 | `AGENTS.md` | Cursor Cloud 排位页硬规则（部署、验收、列宽、文案语言） |
@@ -199,8 +199,8 @@ python3 -m pytest tests/test_raceday_embed.py -q -k racecard_board
 ### 8.3 部署到 SERVER2（验收必做）
 
 ```bash
-# 1) 上传页面
-scp static/racecard_board.html root@120.77.253.95:/root/j18pro/public/racecard.html
+# 1) 构建并上传入口（在 frontend/ 里 npm run build）
+scp -r frontend/dist/. root@120.77.253.95:/root/j18pro/public/
 
 # 2)  bump 版本（VERSION + package.json，二者一致）
 #    例：0.2.364 → 0.2.365
@@ -209,7 +209,7 @@ scp static/racecard_board.html root@120.77.253.95:/root/j18pro/public/racecard.h
 ssh root@120.77.253.95 'cd /root/j18pro && pm2 restart j18pro'
 
 # 4) 自检
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3030/racecard.html
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3030/index.html
 ```
 
 SSH 密钥：环境里的 `SERVER2_SSH_PRIVATE_KEY`（或既有 `~/.ssh/server2_key`）。

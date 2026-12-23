@@ -100,10 +100,35 @@
       padding: 16px 14px max(28px, env(safe-area-inset-bottom, 0px));
     }
     @media (min-width: 768px) {
-      body { background: #d8dee6; }
-      html[data-theme="dark"] body { background: #12161c; }
-      .top, .wrap {
-        max-width: 430px;
+      html { background: #d8dee6; }
+      html[data-theme="dark"] { background: #12161c; }
+      body { background: transparent; }
+      .top {
+        width: 100%;
+        max-width: 1568px;
+        height: 56px;
+        min-height: 56px;
+        margin-left: auto;
+        margin-right: auto;
+        padding-top: 0;
+        padding-bottom: 0;
+      }
+      .back {
+        top: 0;
+        height: 56px;
+      }
+      .wrap {
+        width: 100%;
+        max-width: 782px;
+        margin-left: auto;
+        margin-right: auto;
+        background: var(--page);
+        min-height: calc(100vh - 56px);
+        padding-top: 32px;
+      }
+      #methodSeg,
+      #authForm {
+        max-width: 440px;
         margin-left: auto;
         margin-right: auto;
       }

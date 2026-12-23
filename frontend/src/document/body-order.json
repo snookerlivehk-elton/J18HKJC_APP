@@ -1,0 +1,178 @@
+[
+  {
+    "t": "glue",
+    "s": "  "
+  },
+  {
+    "t": "file",
+    "f": "components/shell/TopBar.vue"
+  },
+  {
+    "t": "glue",
+    "s": "\n\n  "
+  },
+  {
+    "t": "file",
+    "f": "components/sheets/RaceCalendarSheet.vue"
+  },
+  {
+    "t": "glue",
+    "s": "\n\n  "
+  },
+  {
+    "t": "file",
+    "f": "components/sheets/PayoutDetailSheet.vue"
+  },
+  {
+    "t": "glue",
+    "s": "\n\n  "
+  },
+  {
+    "t": "file",
+    "f": "components/sheets/SynthReviewSheet.vue"
+  },
+  {
+    "t": "glue",
+    "s": "\n\n  "
+  },
+  {
+    "t": "file",
+    "f": "components/sheets/JtCollabSheet.vue"
+  },
+  {
+    "t": "glue",
+    "s": "\n\n  "
+  },
+  {
+    "t": "file",
+    "f": "components/sheets/TipRecordSheet.vue"
+  },
+  {
+    "t": "glue",
+    "s": "\n\n  "
+  },
+  {
+    "t": "file",
+    "f": "components/sheets/FamousTipsSheet.vue"
+  },
+  {
+    "t": "glue",
+    "s": "\n\n  "
+  },
+  {
+    "t": "file",
+    "f": "components/sheets/ColSortSheet.vue"
+  },
+  {
+    "t": "glue",
+    "s": "\n\n  "
+  },
+  {
+    "t": "open",
+    "s": "<div class=\"desk-row\">"
+  },
+  {
+    "t": "glue",
+    "s": "\n  "
+  },
+  {
+    "t": "open",
+    "s": "<div class=\"board-shell\">"
+  },
+  {
+    "t": "glue",
+    "s": "\n    "
+  },
+  {
+    "t": "open",
+    "s": "<div class=\"board-wrap\" id=\"board\">"
+  },
+  {
+    "t": "glue",
+    "s": "\n      "
+  },
+  {
+    "t": "file",
+    "f": "components/shell/AnnouncementBar.vue"
+  },
+  {
+    "t": "glue",
+    "s": "\n\n      "
+  },
+  {
+    "t": "file",
+    "f": "components/shell/RaceSubhead.vue"
+  },
+  {
+    "t": "glue",
+    "s": "\n\n      "
+  },
+  {
+    "t": "file",
+    "f": "components/insight/InsightPin.vue"
+  },
+  {
+    "t": "glue",
+    "s": "\n\n      "
+  },
+  {
+    "t": "file",
+    "f": "components/board/BoardMain.vue"
+  },
+  {
+    "t": "glue",
+    "s": "\n    "
+  },
+  {
+    "t": "close",
+    "s": "</div>"
+  },
+  {
+    "t": "glue",
+    "s": "\n    "
+  },
+  {
+    "t": "file",
+    "f": "components/sheets/WaterSheet.vue"
+  },
+  {
+    "t": "glue",
+    "s": "\n    "
+  },
+  {
+    "t": "file",
+    "f": "components/sheets/SpeedMapSheet.vue"
+  },
+  {
+    "t": "glue",
+    "s": "\n    "
+  },
+  {
+    "t": "file",
+    "f": "components/sheets/HorseSheet.vue"
+  },
+  {
+    "t": "glue",
+    "s": "\n  "
+  },
+  {
+    "t": "close",
+    "s": "</div>"
+  },
+  {
+    "t": "glue",
+    "s": "\n  "
+  },
+  {
+    "t": "file",
+    "f": "components/qin/DeskPane.vue"
+  },
+  {
+    "t": "glue",
+    "s": "\n  "
+  },
+  {
+    "t": "close",
+    "s": "</div>"
+  }
+]

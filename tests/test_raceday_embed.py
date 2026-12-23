@@ -715,6 +715,9 @@ class RacedayEmbedApiTest(unittest.TestCase):
         self.assertIn("no-arr", r.text)
         self.assertIn("--wh-arr-w:", r.text)
         self.assertIn("水位箭頭在數字前", r.text)
+        self.assertIn("水位紅、流量藍", r.text)
+        self.assertIn("color: #e74c3c;", r.text)
+        self.assertIn("color: #2f7fc0;", r.text)
         self.assertIn("高於更早時段（升）", r.text)
         self.assertIn("低於更早時段（降）", r.text)
         self.assertIn("時段由近到遠", r.text)
@@ -1348,6 +1351,10 @@ class RacedayEmbedApiTest(unittest.TestCase):
         self.assertIn("wwww5678", text)
         self.assertIn("j18-auth-user-v1", text)
         self.assertIn("min-width: 768px", text)
+        self.assertIn("max-width: 1568px", text)
+        self.assertIn("max-width: 782px", text)
+        self.assertIn("max-width: 440px", text)
+        self.assertNotIn("max-width: 430px", text)
 
     def test_racecard_profile_page(self):
         from pathlib import Path
