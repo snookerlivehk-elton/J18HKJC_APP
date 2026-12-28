@@ -2,7 +2,7 @@ fastapi
 uvicorn
 httpx[http2]>=0.25.0
 asyncpg>=0.29.0
-selectolax
+selectolax>=1.0.2,<2
 pydantic
 python-dotenv>=1.0.0
 pandas>=2.0.0
