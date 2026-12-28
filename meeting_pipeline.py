@@ -242,10 +242,7 @@ class MeetingPipeline:
             q += " WHERE racing_date >= CURRENT_DATE" if not USE_SQLITE else \
                 f" WHERE racing_date >= '{date.today().isoformat()}'"
         q += " ORDER BY racing_date ASC"
-        try:
-            return pd.read_sql(text(q), self.engine)
-        except Exception:
-            return pd.DataFrame()
+        return pd.read_sql(text(q), self.engine)
 
     def get_stages(self, racing_date: str, course: str) -> pd.DataFrame:
         return pd.read_sql(

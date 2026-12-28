@@ -1,9 +1,9 @@
 """
 HKJC 整季賽期表爬蟲。
 
-資料來源（經典 ASPX，可解析 HTML）：
-  https://racing.hkjc.com/racing/information/Chinese/Racing/Fixture.aspx
-  參數 CalMonth / CalYear
+資料來源：
+  https://racing.hkjc.com/zh-hk/local/information/fixture
+  參數 calyear / calmonth（月份必須兩位數；舊參數 CalMonth=1 會回到空頁）
 
 寫入 fixtures；並為每個賽日初始化 meeting_pipeline 階段列。
 """
@@ -17,7 +17,7 @@ from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
-from selectolax.parser import HTMLParser
+from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
 try:
     from dotenv import load_dotenv
@@ -25,7 +25,7 @@ try:
 except ImportError:
     pass
 
-FIXTURE_URL = "https://racing.hkjc.com/racing/information/Chinese/Racing/Fixture.aspx"
+FIXTURE_URL = "https://racing.hkjc.com/zh-hk/local/information/fixture"
 
 # 港季大約 9 月開季 → 翌年 7 月
 MONTH_CN = {
@@ -80,6 +80,21 @@ def _course_from_img_src(src: str) -> Optional[str]:
         return "ST"
     if s.endswith("hv.gif") or "/fixture/hv" in s:
         return "HV"
+    return None
+
+
+def fixture_month_params(year: int, month: int) -> Dict[str, str]:
+    """新賽期頁只穩定接受兩位數月份。"""
+    return {"calyear": str(int(year)), "calmonth": f"{int(month):02d}"}
+
+
+def fixture_page_month(html: str) -> Optional[Tuple[int, int]]:
+    """頁面自己標出的年月。空殼頁沒有月份標題，回傳 None。"""
+    tree = HTMLParser(html or "")
+    body_text = tree.body.text(strip=True) if tree.body else (html or "")
+    year, month = _parse_month_year_from_page(body_text, 0, 0)
+    if year and month:
+        return year, month
     return None
 
 
@@ -161,11 +176,21 @@ class HKJCFixtureCrawler:
         }
 
     async def fetch_month(self, client: httpx.AsyncClient, year: int, month: int) -> str:
-        params = {"CalMonth": str(month), "CalYear": str(year)}
-        # 預設當月有時不需參數；仍帶參數較穩
-        r = await client.get(FIXTURE_URL, headers=self.headers, params=params, timeout=30.0)
+        r = await client.get(
+            FIXTURE_URL,
+            headers=self.headers,
+            params=fixture_month_params(year, month),
+            timeout=30.0,
+        )
         r.raise_for_status()
-        return r.text
+        html = r.text
+        page_month = fixture_page_month(html)
+        if page_month != (int(year), int(month)):
+            got = "無月份標題" if page_month is None else f"{page_month[0]}-{page_month[1]:02d}"
+            raise RuntimeError(
+                f"賽期頁不是 {year}-{month:02d}（實際 {got}，{len(html)} bytes）"
+            )
+        return html
 
     def save_fixtures(self, rows: List[dict]) -> int:
         from meeting_pipeline import MeetingPipeline
@@ -177,30 +202,37 @@ class HKJCFixtureCrawler:
         today = today or date.today()
         months = _season_months(today)
         all_rows: List[dict] = []
+        failed_months: List[str] = []
         limits = httpx.Limits(max_connections=1, max_keepalive_connections=1)
         async with httpx.AsyncClient(limits=limits, follow_redirects=True) as client:
-            # 無參數頁＝官網「當月」視圖；CalMonth=當月有時回空殼（2026-09 實證）
+            # 無參數頁＝官網「當月」視圖，只作補漏；整季仍逐月抓。
             try:
-                print(f"抓取賽期（當月預設頁）…")
+                print("抓取賽期（當月預設頁）…")
                 html = await client.get(FIXTURE_URL, headers=self.headers, timeout=30.0)
                 html.raise_for_status()
+                if fixture_page_month(html.text) is None:
+                    raise RuntimeError(f"當月預設頁沒有月份標題（{len(html.text)} bytes）")
                 rows = parse_fixture_html(html.text, today.year, today.month)
                 print(f"  → {len(rows)} 個賽日")
                 all_rows.extend(rows)
             except Exception as e:
                 print(f"  預設頁失敗: {e}")
+                failed_months.append(f"當月預設頁: {e}")
 
             for year, month in months:
-                # 當月已由預設頁覆蓋；帶 CalMonth 的當月請求可能是空的，仍試一次作補漏
                 await asyncio.sleep(1.0)
+                label = f"{year}-{month:02d}"
                 try:
-                    print(f"抓取賽期 {year}-{month:02d} …")
+                    print(f"抓取賽期 {label} …")
                     html = await self.fetch_month(client, year, month)
                     rows = parse_fixture_html(html, year, month)
                     print(f"  → {len(rows)} 個賽日")
+                    if not rows:
+                        raise RuntimeError(f"{label} 頁面沒有解析到賽日")
                     all_rows.extend(rows)
                 except Exception as e:
                     print(f"  失敗: {e}")
+                    failed_months.append(f"{label}: {e}")
 
         # 去重
         uniq = {}
@@ -208,9 +240,22 @@ class HKJCFixtureCrawler:
             uniq[(m["racing_date"], m["course"])] = m
         all_rows = list(uniq.values())
 
-        n = self.save_fixtures(all_rows)
+        n = self.save_fixtures(all_rows) if all_rows else 0
+        ok = not failed_months and len(all_rows) > 0
+        error = "；".join(failed_months) if failed_months else (
+            "" if all_rows else "整季沒有解析到賽日"
+        )
         print(f"完成：寫入／更新 {n} 筆 fixtures（解析到 {len(all_rows)}）")
-        return {"ok": True, "parsed": len(all_rows), "saved": n, "rows": all_rows}
+        out: Dict[str, Any] = {
+            "ok": ok,
+            "parsed": len(all_rows),
+            "saved": n,
+            "rows": all_rows,
+            "failed_months": failed_months,
+        }
+        if error:
+            out["error"] = error
+        return out
 
 
 if __name__ == "__main__":

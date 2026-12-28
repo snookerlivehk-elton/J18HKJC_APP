@@ -80,8 +80,25 @@ with c_fx1:
 with c_fx2:
     show_all = st.checkbox("顯示整季（含已過賽日）", value=False)
 
-fx = pipe.list_fixtures(upcoming_only=not show_all)
+try:
+    fx = pipe.list_fixtures(upcoming_only=not show_all)
+except Exception as e:
+    st.error(f"賽期表讀取失敗：{e}")
+    st.stop()
 if fx.empty:
+    if not show_all:
+        try:
+            fx_all = pipe.list_fixtures(upcoming_only=False)
+        except Exception as e:
+            st.error(f"賽期表讀取失敗：{e}")
+            st.stop()
+        if fx_all is not None and not fx_all.empty:
+            last = fx_all.iloc[-1]
+            st.warning(
+                f"賽期表停在 {str(last['racing_date'])[:10]} {last['course']}，"
+                "後面沒有賽日。請抓取本季賽期表。"
+            )
+            st.stop()
     st.warning("尚無 fixtures。請先抓取賽期表。")
     st.stop()
 

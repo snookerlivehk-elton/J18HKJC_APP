@@ -76,6 +76,7 @@ except ImportError:
 # ----- 預設護欄（可用 CLI／環境覆寫）-----
 DEFAULT_LOOKBACK_DAYS = int(os.getenv("MEETING_TICK_LOOKBACK_DAYS", "3") or 3)
 DEFAULT_LOOKAHEAD_DAYS = int(os.getenv("MEETING_TICK_LOOKAHEAD_DAYS", "3") or 3)
+FIXTURE_REFRESH_HOURS = int(os.getenv("MEETING_TICK_FIXTURE_REFRESH_HOURS", "20") or 20)
 DEFAULT_BACKLOG_RETENTION_DAYS = int(
     os.getenv("MEETING_TICK_BACKLOG_RETENTION_DAYS", "14") or 14
 )
@@ -494,6 +495,70 @@ class MeetingTickRunner:
             pass
 
         return sorted(found.keys())
+
+    def ensure_fixtures(
+        self, today: date, *, dry_run: bool = False
+    ) -> Dict[str, Any]:
+        """賽期表沒有今天及以後的賽日，或超過一天沒更新時，重抓整季。"""
+        info: Dict[str, Any] = {"checked": True, "refreshed": False}
+        try:
+            fx = pd.read_sql(
+                text(
+                    """
+                    SELECT MAX(racing_date) AS last_date, MAX(updated_at) AS last_updated
+                    FROM fixtures
+                    """
+                ),
+                self.pipe.engine,
+            ).iloc[0]
+        except Exception as e:
+            info["ok"] = False
+            info["error"] = f"讀取賽期表失敗：{e}"
+            return info
+
+        last_date = fx.get("last_date")
+        last_updated = fx.get("last_updated")
+        last_s = str(last_date)[:10] if last_date is not None and str(last_date) != "NaT" else ""
+        info["last_date"] = last_s
+        need = False
+        reason = ""
+        if not last_s or last_s < today.isoformat():
+            need = True
+            reason = "賽期表沒有今天及以後的賽日"
+        else:
+            updated = _parse_ts(last_updated)
+            if updated is None:
+                need = True
+                reason = "賽期表沒有更新時間"
+            else:
+                age_h = (_utcnow() - updated).total_seconds() / 3600
+                if age_h >= FIXTURE_REFRESH_HOURS:
+                    need = True
+                    reason = f"賽期表已 {age_h:.0f} 小時未更新"
+        info["reason"] = reason or "賽期表仍覆蓋今天及以後"
+        if not need:
+            info["ok"] = True
+            return info
+        if dry_run:
+            info["ok"] = True
+            info["dry_run"] = True
+            info["would_refresh"] = True
+            return info
+        try:
+            import asyncio
+            from fixture_crawler import HKJCFixtureCrawler
+
+            out = asyncio.run(HKJCFixtureCrawler().crawl_season(today=today))
+            info["refreshed"] = True
+            info["ok"] = bool(out.get("ok"))
+            info["parsed"] = out.get("parsed")
+            info["saved"] = out.get("saved")
+            if out.get("error"):
+                info["error"] = out.get("error")
+        except Exception as e:
+            info["ok"] = False
+            info["error"] = str(e)
+        return info
 
     def list_upcoming_meetings(
         self, start: date, end: date
@@ -1418,6 +1483,7 @@ class MeetingTickRunner:
         as_of: Optional[date] = None,
     ) -> Dict[str, Any]:
         today = as_of or date.today()
+        fixture_refresh = self.ensure_fixtures(today, dry_run=dry_run)
         if racing_date:
             meetings = [(racing_date[:10], (course or "ST").upper())]
             if course is None:
@@ -1431,6 +1497,7 @@ class MeetingTickRunner:
 
         report: Dict[str, Any] = {
             "mode": PRE_RACE_MODE,
+            "fixture_refresh": fixture_refresh,
             "dry_run": dry_run,
             "as_of": today.isoformat(),
             "lookahead_days": lookahead_days,
