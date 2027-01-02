@@ -206,6 +206,8 @@ WIDE_SWEEP_LOOKAHEAD_DAYS = int(os.getenv("MEETING_TICK_WIDE_LOOKAHEAD_DAYS", "7
 # 略少於一小時，避免每 30 分鐘的排程因幾秒誤差拖到 90 分鐘
 WIDE_SWEEP_INTERVAL_SEC = int(os.getenv("MEETING_TICK_WIDE_INTERVAL_SEC", "3300") or 3300)
 WIDE_SWEEP_KEY = ("1970-01-01", "ALL", "WIDE_SWEEP")
+RETENTION_KEY = ("1970-01-01", "ALL", "RETENTION")
+RETENTION_INTERVAL_SEC = 23 * 3600
 TICK_LOCK_ID = 18018001
 
 POST_RACE_MODE = "post_race"
@@ -1541,13 +1543,29 @@ class MeetingTickRunner:
         report["n_meetings"] = len(report["meetings"])
         return report
 
-    def claim_wide_sweep(self) -> bool:
-        """距上次擴窗掃描夠久才回 True，並先記下時間（中途失敗也不會每輪重掃）。"""
-        last = _parse_ts(self.get_tick_state(*WIDE_SWEEP_KEY).get("last_attempt_at"))
-        if last is not None and (_utcnow() - last).total_seconds() < WIDE_SWEEP_INTERVAL_SEC:
+    def _claim_periodic(self, key: Tuple[str, str, str], interval_sec: int) -> bool:
+        """距上次執行夠久才回 True，並先記下時間（中途失敗也不會每輪重跑）。"""
+        last = _parse_ts(self.get_tick_state(*key).get("last_attempt_at"))
+        if last is not None and (_utcnow() - last).total_seconds() < interval_sec:
             return False
-        self.record_tick_attempt(*WIDE_SWEEP_KEY, ok=True, status=STATUS_OK)
+        self.record_tick_attempt(*key, ok=True, status=STATUS_OK)
         return True
+
+    def claim_wide_sweep(self) -> bool:
+        return self._claim_periodic(WIDE_SWEEP_KEY, WIDE_SWEEP_INTERVAL_SEC)
+
+    def run_retention_if_due(self) -> Optional[Dict[str, Any]]:
+        """每天清一次過期的暫存紀錄；失敗不影響 tick。"""
+        try:
+            import retention
+
+            if not retention.ENABLED or not self._claim_periodic(
+                RETENTION_KEY, RETENTION_INTERVAL_SEC
+            ):
+                return None
+            return retention.run_retention(self.pipe.engine, apply=True)
+        except Exception as e:
+            return {"errors": [str(e)[:200]]}
 
     def run_all(
         self,
@@ -2407,23 +2425,14 @@ class MeetingTickRunner:
                     seen.add(p)
                     uniq.append(p)
 
-            backlog = tick_report.get("backlog") or {}
-            backlog_expiring = False
-            try:
-                from data_backlog import STATUS_EXPIRED, STATUS_OPEN
-
-                # 粗判：本輪有 expired 計數或 open 且接近保留窗
-                counts = backlog.get("counts") or {}
-                if int(counts.get(STATUS_EXPIRED) or 0) > 0:
-                    backlog_expiring = True
-                # 亦對個別 open 項標將過期（由 evaluate 統一建）
-                if int(counts.get(STATUS_OPEN) or 0) > 0 and int(
-                    counts.get(STATUS_EXPIRED) or 0
-                ) == 0:
-                    # 不強制；僅當 process 回傳 expiring 標記
-                    backlog_expiring = bool(backlog.get("expiring"))
-            except Exception:
-                pass
+            # 只對該賽日自己仍未補齊、且接近到期的遺留評述告警
+            expiring = (
+                svc.expiring_backlog_meetings() if tick_report.get("backlog") else set()
+            )
+            for pair in sorted(expiring):
+                if pair not in seen:
+                    seen.add(pair)
+                    uniq.append(pair)
 
             for d, c in uniq:
                 ready = self.pipe.refresh_readiness(d, c)
@@ -2449,7 +2458,7 @@ class MeetingTickRunner:
                     ready,
                     tick_fail_count=max_fc if max_fc else None,
                     max_fails=int(self.guards.max_fails),
-                    backlog_expiring=backlog_expiring,
+                    backlog_expiring=(d, c) in expiring,
                     notify=True,
                 )
                 for o in outs:
@@ -2457,8 +2466,14 @@ class MeetingTickRunner:
                     if o.get("created"):
                         n_created += 1
 
+            try:
+                n_resolved = int(svc.auto_resolve().get("n_resolved") or 0)
+            except Exception:
+                n_resolved = 0
+
             return {
                 "ok": True,
+                "n_resolved": n_resolved,
                 "n_meetings": len(uniq),
                 "n_actions": len(created),
                 "n_created": n_created,
@@ -3018,6 +3033,10 @@ def _run_tick(runner: MeetingTickRunner, args: argparse.Namespace) -> int:
         )
         if args.wide_sweep:
             report["wide_sweep"] = bool(wide)
+            if not args.dry_run and not args.racing_date:
+                cleaned = runner.run_retention_if_due()
+                if cleaned is not None:
+                    report["retention"] = cleaned
     else:
         print(f"unsupported mode: {args.mode}", file=sys.stderr)
         return 2
