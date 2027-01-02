@@ -130,7 +130,7 @@ def racecard_looks_corrupt(runners_df: pd.DataFrame):
         return True, (
             f"排位資料疑似舊版錯位（檔位為 0 者 {draw_zero}/{n}，"
             f"練馬師為純數字者 {trainer_numeric}/{n}）。"
-            "請到「資料控制中心」用**最新程式**重新抓取排位表覆寫，"
+            "請到「賽日作戰室」用**最新程式**重新抓取排位表覆寫，"
             "再回本頁重新整理。這不是因子計算錯誤。"
         )
     if trainer_numeric >= max(n // 2, 1):
@@ -318,7 +318,7 @@ def render_upcoming_match_panel(
 
     upcoming_options = get_upcoming_races_list()
     if not upcoming_options:
-        st.warning("尚無排位資料。請到「資料控制中心」抓取排位表。")
+        st.warning("尚無排位資料。請到「賽日作戰室」抓取排位表。")
         # 仍提供歷史瀏覽
         buckets = sorted(factor_df['bucket_id'].unique().tolist())
         if buckets:

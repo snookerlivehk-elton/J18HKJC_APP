@@ -51,7 +51,7 @@ engine = InferenceEngine()
 races_df = engine.get_upcoming_races()
 
 if races_df.empty:
-    st.warning("目前沒有即將舉行的賽事。請先到「資料控制中心」抓取排位表。")
+    st.warning("目前沒有即將舉行的賽事。請先到「賽日作戰室」抓取排位表。")
     st.stop()
 
 scores_preview = engine.calc.load_factor_scores(

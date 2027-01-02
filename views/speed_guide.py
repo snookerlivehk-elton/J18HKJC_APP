@@ -65,7 +65,7 @@ with st.expander("抓取 / 更新 Speed Guide", expanded=False):
                 st.error(f"失敗：\n{e.stderr or e.stdout}")
 
 if races.empty:
-    st.warning("尚無排位賽事。請先到資料控制中心抓排位表。")
+    st.warning("尚無排位賽事。請先到賽日作戰室抓排位表。")
     st.stop()
 
 options = ui_utils.get_upcoming_races_list()
@@ -97,7 +97,7 @@ has_sg = has_form or has_energy or has_delta
 if not has_sg:
     st.warning(
         "此場尚未有 Speed Guide 資料。"
-        "請用上方「立即抓取」，或到資料控制中心執行速勢能量爬蟲。"
+        "請用上方「立即抓取」，或到賽日作戰室同步速勢能量。"
     )
     display = out.rename(columns={
         'horse_no': '馬號',

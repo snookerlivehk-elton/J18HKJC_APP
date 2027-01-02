@@ -160,7 +160,7 @@ lookback_days = st.number_input(
 if parse_mode == "racecard":
     meeting_options = ui_utils.get_upcoming_meeting_days_list()
     if not meeting_options:
-        st.warning("沒有即將舉行的賽事。請先到資料控制中心抓排位表。")
+        st.warning("沒有即將舉行的賽事。請先到賽日作戰室抓排位表。")
     else:
         selected_key = st.selectbox(
             "選擇要整個賽日解析的賽日",
