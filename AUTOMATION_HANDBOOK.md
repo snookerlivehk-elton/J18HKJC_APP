@@ -385,13 +385,12 @@ python meeting_tick.py --mode all --json
 
 ### 8.6 自動清理與備份
 
-`--wide-sweep` 排程每天跑一次 `retention.py`（`python retention.py` 可預覽；`RETENTION_ENABLED=false` 關閉）。賽果、預測、命中率與 `ad_archives` 不刪。
+`--wide-sweep` 排程每天跑一次 `retention.py`（`python retention.py` 可預覽；`RETENTION_ENABLED=false` 關閉）。供評測的分析數據一律保留（賽果、預測、命中率、賠率快照、推介與文案、警示紀錄）。
 
 | 資料 | 保留 | 設定 |
 |---|---|---|
-| 廣告包與海報、戰績圖、留言參考、歸檔舊版本 | 30 天（至少留最近 4 個賽日） | `RETENTION_AD_DAYS` |
-| 已計分場次的賠率快照 | 60 天 | `RETENTION_ODDS_DAYS` |
-| 已關閉告警、背景工作、已結束的遺留與 tick 紀錄 | 90 天 | `RETENTION_RECORD_DAYS` |
+| 廣告海報與戰績圖（只刪圖片） | 30 天（至少留最近 4 個賽日） | `RETENTION_AD_DAYS` |
+| 背景工作與 tick 狀態紀錄 | 90 天 | `RETENTION_RECORD_DAYS` |
 | `logs/*.log` | 14 天 | `RETENTION_LOG_DAYS` |
 
 告警在階段恢復後自動關閉；人工操作紀錄 7 天後歸檔；賽日過 30 天仍未解決的告警自動結案（`OPS_INCIDENT_STALE_DAYS`）。

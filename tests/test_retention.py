@@ -20,7 +20,7 @@ def engine(tmp_path, monkeypatch):
     eng = create_engine(f"sqlite:///{tmp_path / 'r.db'}")
     with eng.begin() as c:
         for ddl in (
-            "CREATE TABLE ad_packages (id TEXT, racing_date TEXT)",
+            "CREATE TABLE ad_packages (id TEXT, racing_date TEXT, poster_png BLOB)",
             "CREATE TABLE ad_archives (racing_date TEXT)",
             "CREATE TABLE background_jobs (status TEXT, created_at TEXT, updated_at TEXT)",
             "CREATE TABLE data_backlog (racing_date TEXT, course TEXT, status TEXT)",
@@ -52,7 +52,7 @@ def test_db_retention(engine, tmp_path):
     days = ["2026-10-01", "2026-11-01", "2026-12-20", "2026-12-23", "2026-12-26", "2027-01-01"]
     _sql(
         engine,
-        *[f"INSERT INTO ad_packages VALUES ('{d}', '{d}')" for d in days],
+        *[f"INSERT INTO ad_packages VALUES ('{d}', '{d}', x'00')" for d in days],
         "INSERT INTO ad_archives VALUES ('2026-10-01')",
         "INSERT INTO background_jobs VALUES ('ok','2026-09-01 00:00:00',NULL), ('running','2026-09-01',NULL), ('ok','2026-12-30',NULL)",
         "INSERT INTO data_backlog VALUES ('2026-09-01','ST','done'), ('2026-09-01','ST','retrying')",
@@ -61,19 +61,18 @@ def test_db_retention(engine, tmp_path):
         "INSERT INTO index_sel_scores VALUES ('20260901ST01'), ('20270101ST01')",
     )
     preview = _run(engine, tmp_path, apply=False)
-    assert preview["db"]["ad_packages"] == 2
+    assert preview["db"]["ad_posters"] == 2
     assert _sql(engine, "SELECT COUNT(*) FROM ad_packages")[0][0] == 6
 
     done = _run(engine, tmp_path)
     assert done["db"] == preview["db"]
     assert set(done["db"].values()) == {1, 2}
+    assert tuple(_sql(engine, "SELECT COUNT(*), COUNT(poster_png) FROM ad_packages")[0]) == (6, 4)
     assert _sql(engine, "SELECT COUNT(*) FROM ad_archives")[0][0] == 1
-    assert [r[0] for r in _sql(engine, "SELECT race_id FROM index_sel_snapshots ORDER BY id")] == [
-        "20260901ST02",
-        "20270101ST01",
-    ]
-    # 長休賽期仍保留最近 4 個賽日
-    assert "ad_packages" not in _run(engine, tmp_path, today=date(2027, 8, 1))["db"]
+    assert _sql(engine, "SELECT COUNT(*) FROM index_sel_snapshots")[0][0] == 3
+    assert _sql(engine, "SELECT COUNT(*) FROM data_backlog")[0][0] == 2
+    # 長休賽期仍保留最近 4 個賽日的海報
+    assert _run(engine, tmp_path, today=date(2027, 8, 1))["db"]["ad_posters"] == 0
 
 
 def test_file_retention(engine, tmp_path):
@@ -91,6 +90,7 @@ def test_file_retention(engine, tmp_path):
         touch(f"packages/{d}-st-day.png")
         touch(f"helper_form/packages/{d}-st-helper-form.json")
         touch(f"helper_form/images/{d}-st-helper-form/1.png")
+        touch(f"helper_form/images/{d}-st-helper-form/m.json")
     (out / "packages/_latest_id.txt").write_text("2026-10-04-st-day")
     other = touch("packages/notes.txt")
     stamped = touch("archive/2026-10-01_ST/copy_20260930T101010Z.json")
@@ -101,11 +101,13 @@ def test_file_retention(engine, tmp_path):
     old = time.time() - 30 * 86400
     os.utime(log, (old, old))
 
-    assert _run(engine, tmp_path)["files"]["n"] == 8
+    assert _run(engine, tmp_path)["files"]["n"] == 4
     assert not (out / "packages/2026-10-01-st-day.png").exists()
     assert (out / "packages/2026-10-04-st-day.png").exists()
-    assert not (out / "helper_form/images/2026-10-04-st-helper-form").exists()
-    assert other.exists() and latest.exists() and not stamped.exists() and not log.exists()
+    assert (out / "packages/2026-10-01-st-day.json").exists()
+    assert not (out / "helper_form/images/2026-10-04-st-helper-form/1.png").exists()
+    assert (out / "helper_form/images/2026-10-04-st-helper-form/m.json").exists()
+    assert other.exists() and latest.exists() and stamped.exists() and not log.exists()
 
 
 def test_auto_resolve(engine):

@@ -1,8 +1,9 @@
 """
-定期刪除不再需要的暫存紀錄。賽果、預測、命中率與文案歸檔（ad_archives）一律保留。
+定期刪除不再需要的圖片與維運紀錄。
+供日後評測的分析數據一律保留：賽果、預測、命中率、賠率快照、推介與文案內容、警示紀錄。
 
-  python retention.py            # 預覽會刪除多少
-  python retention.py --apply    # 實際刪除
+  python retention.py            # 預覽會清理多少
+  python retention.py --apply    # 實際清理
 """
 from __future__ import annotations
 
@@ -10,28 +11,25 @@ import argparse
 import json
 import os
 import re
-import shutil
 import time
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any, Dict, Iterable, Optional, Set
+from typing import Any, Dict, Iterable, Optional
 
 from sqlalchemy import inspect, text
 from sqlalchemy.engine import Engine
 
 ENABLED = (os.getenv("RETENTION_ENABLED", "true") or "true").lower() in ("1", "true", "yes")
-# 廣告海報／戰績圖／留言參考資料
+# 廣告海報與戰績圖（只刪圖片，推介內容保留）
 AD_DAYS = int(os.getenv("RETENTION_AD_DAYS", "30") or 30)
 # 休賽期也至少保留最近幾個賽日
 AD_KEEP_MIN_DAYS = 4
-# 已關閉的告警、背景工作紀錄
+# 背景工作與排程狀態等維運紀錄
 RECORD_DAYS = int(os.getenv("RETENTION_RECORD_DAYS", "90") or 90)
-# 已計分場次的賠率快照（計分結果保留）
-ODDS_DAYS = int(os.getenv("RETENTION_ODDS_DAYS", "60") or 60)
 LOG_DAYS = int(os.getenv("RETENTION_LOG_DAYS", "14") or 14)
 
 _DATE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})[-_]")
-_STAMPED_RE = re.compile(r"_\d{8}T\d{6}Z\.json$")
+_IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp")
 
 
 def _cutoff(today: date, days: int) -> str:
@@ -53,83 +51,74 @@ def _delete(engine: Engine, table: str, where: str, params: Dict[str, Any], appl
         return int(conn.execute(text(f"SELECT COUNT(*) FROM {table} WHERE {where}"), params).scalar())
 
 
+def _clear_posters(engine: Engine, cut: str, apply: bool) -> int:
+    """只清海報圖片，保留同一筆的推介與文案。"""
+    where = "poster_png IS NOT NULL AND CAST(racing_date AS TEXT) < :c"
+    with engine.begin() as conn:
+        if apply:
+            return int(conn.execute(text(f"UPDATE ad_packages SET poster_png = NULL WHERE {where}"), {"c": cut}).rowcount)
+        return int(conn.execute(text(f"SELECT COUNT(*) FROM ad_packages WHERE {where}"), {"c": cut}).scalar())
+
+
 def _clean_db(engine: Engine, today: date, apply: bool, out: Dict[str, Any]) -> None:
     tables = set(inspect(engine).get_table_names())
     rec = {"c": _cutoff(today, RECORD_DAYS)}
-    jobs = []
     if "ad_packages" in tables:
-        with engine.connect() as conn:
-            dates = [str(r[0])[:10] for r in conn.execute(text("SELECT DISTINCT racing_date FROM ad_packages"))]
-        cut = _ad_cutoff(dates, today)
-        if cut:
-            jobs.append(("ad_packages", "CAST(racing_date AS TEXT) < :c", {"c": cut}))
-    jobs += [
-        ("ops_incident_reports", "status = 'resolved' AND CAST(COALESCE(resolved_at, created_at) AS TEXT) < :c", rec),
-        ("background_jobs", "COALESCE(status, '') <> 'running' AND CAST(COALESCE(updated_at, created_at) AS TEXT) < :c", rec),
-        ("data_backlog", "status IN ('done', 'expired', 'skipped_manual') AND CAST(racing_date AS TEXT) < :c", rec),
-        ("data_backlog_sync", "racing_date < :c", rec),
-        ("meeting_tick_state", "course <> 'ALL' AND CAST(racing_date AS TEXT) < :c", rec),
+        try:
+            with engine.connect() as conn:
+                dates = [str(r[0])[:10] for r in conn.execute(text("SELECT DISTINCT racing_date FROM ad_packages"))]
+            cut = _ad_cutoff(dates, today)
+            if cut:
+                out["db"]["ad_posters"] = _clear_posters(engine, cut, apply)
+        except Exception as e:
+            out["errors"].append(f"ad_posters: {str(e)[:200]}")
+    jobs = [
+        ("background_jobs", "COALESCE(status, '') <> 'running' AND CAST(COALESCE(updated_at, created_at) AS TEXT) < :c"),
+        ("data_backlog_sync", "racing_date < :c"),
+        ("meeting_tick_state", "course <> 'ALL' AND CAST(racing_date AS TEXT) < :c"),
     ]
-    if {"index_sel_snapshots", "index_sel_scores"} <= tables:
-        with engine.connect() as conn:
-            latest = conn.execute(text("SELECT race_id FROM index_sel_snapshots ORDER BY id DESC LIMIT 1")).scalar()
-        jobs.append((
-            "index_sel_snapshots",
-            "race_id < :c AND race_id NOT LIKE :keep "
-            "AND race_id IN (SELECT race_id FROM index_sel_scores)",
-            {"c": _cutoff(today, ODDS_DAYS).replace("-", ""), "keep": f"{str(latest or '')[:10]}%"},
-        ))
-    for table, where, params in jobs:
+    for table, where in jobs:
         if table not in tables:
             continue
         try:
-            out["db"][table] = _delete(engine, table, where, params, apply)
+            out["db"][table] = _delete(engine, table, where, rec, apply)
         except Exception as e:
             out["errors"].append(f"{table}: {str(e)[:200]}")
 
 
-def _dated(folder: Path) -> Dict[Path, str]:
+def _images(folder: Path) -> Dict[Path, str]:
+    """回傳 {圖片路徑: 賽日}；日期取自第一層檔名或資料夾名。"""
+    found: Dict[Path, str] = {}
     if not folder.is_dir():
-        return {}
-    return {p: m.group(1) for p in folder.iterdir() if (m := _DATE_RE.match(p.name))}
+        return found
+    for p in folder.iterdir():
+        m = _DATE_RE.match(p.name)
+        if not m:
+            continue
+        for f in p.rglob("*") if p.is_dir() else [p]:
+            if f.is_file() and f.suffix.lower() in _IMAGE_EXT:
+                found[f] = m.group(1)
+    return found
 
 
 def _remove(path: Path, apply: bool) -> int:
-    files = [f for f in path.rglob("*") if f.is_file()] if path.is_dir() else [path]
-    size = sum(f.stat().st_size for f in files)
+    size = path.stat().st_size
     if apply:
-        shutil.rmtree(path) if path.is_dir() else path.unlink()
+        path.unlink()
     return size
 
 
 def _clean_files(base: Path, log_dir: Path, today: date, apply: bool, out: Dict[str, Any]) -> None:
-    groups = [
-        [base / "packages"],
-        [base / "reply_context"],
-        [base / "helper_form" / "packages", base / "helper_form" / "images"],
-    ]
     n = size = 0
-    for folders in groups:
-        items: Dict[Path, str] = {}
-        pinned: Set[str] = set()
-        for folder in folders:
-            items.update(_dated(folder))
-            marker = folder / "_latest_id.txt"
-            if marker.is_file():
-                pinned.add(marker.read_text(encoding="utf-8").strip())
+    for folder in (base / "packages", base / "helper_form" / "images"):
+        items = _images(folder)
+        marker = folder / "_latest_id.txt"
+        pinned = marker.read_text(encoding="utf-8").strip() if marker.is_file() else ""
         cut = _ad_cutoff(items.values(), today)
         for p, d in items.items():
-            if cut and d < cut and p.stem not in pinned:
+            if cut and d < cut and p.stem != pinned:
                 size += _remove(p, apply)
                 n += 1
-    # 歸檔只刪帶時間戳的舊版本，*_latest.json 保留
-    cut = _cutoff(today, AD_DAYS)
-    for folder, d in _dated(base / "archive").items():
-        if d < cut and folder.is_dir():
-            for f in folder.iterdir():
-                if f.is_file() and _STAMPED_RE.search(f.name):
-                    size += _remove(f, apply)
-                    n += 1
     if log_dir.is_dir():
         limit = time.time() - max(1, LOG_DAYS) * 86400
         for f in log_dir.glob("*.log"):
