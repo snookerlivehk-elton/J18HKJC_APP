@@ -16,8 +16,9 @@ fi
 mkdir -p /var/log/j18
 install -m 755 "$HERE/j18-db-backup.sh" /usr/local/sbin/j18-db-backup.sh
 
+CURRENT=$(crontab -l 2>/dev/null || true)
 {
-  crontab -l 2>/dev/null | grep -v '# j18-maintenance$' || true
+  if [ -n "$CURRENT" ]; then printf '%s\n' "$CURRENT" | grep -v '# j18-maintenance$' || true; fi
   echo '40 3 * * * /usr/local/sbin/j18-db-backup.sh >> /var/log/j18/db-backup.log 2>&1 # j18-maintenance'
   echo "20 5 * * 1 $(command -v docker) builder prune -af --filter until=168h > /dev/null 2>&1 # j18-maintenance"
 } | crontab -
