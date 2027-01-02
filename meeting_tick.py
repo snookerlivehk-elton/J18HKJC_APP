@@ -2469,6 +2469,7 @@ class MeetingTickRunner:
                 limit=limit,
                 dry_run=dry_run,
                 force=bool(self.guards.force),
+                throttle_reconcile=True,
             )
         except Exception as e:
             return {"ok": False, "error": str(e)}

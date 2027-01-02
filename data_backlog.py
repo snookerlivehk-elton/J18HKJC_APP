@@ -38,6 +38,10 @@ AUTO_BACKLOG_FACTORS = (
     os.getenv("MEETING_TICK_BACKLOG_AUTO_FACTORS", "true") or "true"
 ).lower() in ("1", "true", "yes")
 
+# 自動 tick 重拉同一賽日賽果的最短間隔（手動入列不受限）
+RECONCILE_RECENT_SEC = int(os.getenv("MEETING_TICK_BACKLOG_RECONCILE_RECENT_SEC", "7200") or 7200)
+RECONCILE_SEC = int(os.getenv("MEETING_TICK_BACKLOG_RECONCILE_SEC", "43200") or 43200)
+
 KIND_RUNNING = "running_comment"
 KIND_INCIDENT = "incident_report"
 DEFAULT_KINDS = (KIND_RUNNING, KIND_INCIDENT)
@@ -96,6 +100,8 @@ class DataBacklogService:
                 self.engine = create_engine(resolve_database_url())
             self._owns_engine = True
         self.ensure_table()
+        # 僅在 run_tick_pass 期間啟用：同一輪每個賽日只對齊／讀取一次賽果
+        self._pass_cache: Optional[Dict[Tuple[str, str], Dict[str, Any]]] = None
 
     @property
     def _sqlite(self) -> bool:
@@ -161,12 +167,105 @@ class DataBacklogService:
         with self.engine.begin() as conn:
             conn.execute(text(ddl))
             conn.execute(text(idx))
+            conn.execute(
+                text(
+                    """
+                    CREATE TABLE IF NOT EXISTS data_backlog_sync (
+                        racing_date VARCHAR(10) NOT NULL,
+                        course VARCHAR(10) NOT NULL,
+                        synced_at VARCHAR(40) NOT NULL,
+                        race_ids TEXT NOT NULL,
+                        local_sig VARCHAR(40) NOT NULL,
+                        PRIMARY KEY (racing_date, course)
+                    )
+                    """
+                )
+            )
 
     # ----- 覆蓋檢查 -----
     def _fetch_results_race_ids(
         self, racing_date: str, course: str
     ) -> List[str]:
         """輕拉 JJJC results export 的 race_id 清單（權威場次；失敗則 []）。"""
+        if self._pass_cache is None:
+            return self._fetch_results_race_ids_live(racing_date, course)
+        entry = self._pass_entry(racing_date, course)
+        if "race_ids" not in entry:
+            entry["race_ids"] = self._fetch_results_race_ids_live(racing_date, course)
+        return list(entry["race_ids"])
+
+    def _pass_entry(self, racing_date: str, course: str) -> Dict[str, Any]:
+        key = (str(racing_date)[:10], str(course).upper())
+        return self._pass_cache.setdefault(key, {})
+
+    def _local_results_sig(self, racing_date: str, course: str) -> str:
+        """庫內有名次的場數／馬數；變動代表賽果仍在入庫，需重新對齊。"""
+        try:
+            with self.engine.connect() as conn:
+                row = conn.execute(
+                    text(
+                        "SELECT COUNT(DISTINCT race_id), COUNT(*) FROM runners "
+                        "WHERE race_id LIKE :p AND finish_order_num IS NOT NULL"
+                    ),
+                    {"p": _meeting_prefix(racing_date, course) + "%"},
+                ).one()
+            return f"{int(row[0])}/{int(row[1])}"
+        except Exception:
+            return ""
+
+    def _cached_sync_ids(
+        self, racing_date: str, course: str, today: date
+    ) -> Optional[List[str]]:
+        d, c = str(racing_date)[:10], str(course).upper()
+        try:
+            with self.engine.connect() as conn:
+                row = conn.execute(
+                    text(
+                        "SELECT synced_at, race_ids, local_sig FROM data_backlog_sync "
+                        "WHERE racing_date = :d AND course = :c"
+                    ),
+                    {"d": d, "c": c},
+                ).first()
+            if not row:
+                return None
+            age_days = (today - date.fromisoformat(d)).days
+            ttl = RECONCILE_RECENT_SEC if age_days <= 1 else RECONCILE_SEC
+            elapsed = (_utcnow() - datetime.fromisoformat(row[0])).total_seconds()
+            if not 0 <= elapsed < ttl:
+                return None
+            if row[2] != self._local_results_sig(d, c):
+                return None
+            return [x for x in str(row[1]).split(",") if x] or None
+        except Exception:
+            return None
+
+    def _store_sync_ids(self, racing_date: str, course: str, ids: Sequence[str]) -> None:
+        d, c = str(racing_date)[:10], str(course).upper()
+        sig = self._local_results_sig(d, c)
+        if not ids or not sig:
+            return
+        try:
+            with self.engine.begin() as conn:
+                conn.execute(
+                    text(
+                        """
+                        INSERT INTO data_backlog_sync
+                          (racing_date, course, synced_at, race_ids, local_sig)
+                        VALUES (:d, :c, :t, :ids, :sig)
+                        ON CONFLICT (racing_date, course) DO UPDATE SET
+                          synced_at = excluded.synced_at,
+                          race_ids = excluded.race_ids,
+                          local_sig = excluded.local_sig
+                        """
+                    ),
+                    {"d": d, "c": c, "t": _utcnow_iso(), "ids": ",".join(ids), "sig": sig},
+                )
+        except Exception:
+            pass
+
+    def _fetch_results_race_ids_live(
+        self, racing_date: str, course: str
+    ) -> List[str]:
         try:
             from jjjc_results_sync import fetch_export
 
@@ -191,19 +290,33 @@ class DataBacklogService:
         重拉 JJJC results 並 prune 同 prefix 幽靈場（如 HV09–10 → 140）。
         覆蓋分母依賴此步；只跑 text-reports 不夠。
         """
+        if self._pass_cache is None:
+            return self._reconcile_live(racing_date, course)[0]
+        entry = self._pass_entry(racing_date, course)
+        if "reconcile" not in entry:
+            entry["reconcile"], ids = self._reconcile_live(racing_date, course)
+            if ids:
+                entry["race_ids"] = ids
+                self._store_sync_ids(racing_date, course, ids)
+        return dict(entry["reconcile"])
+
+    def _reconcile_live(
+        self, racing_date: str, course: str
+    ) -> Tuple[Dict[str, Any], List[str]]:
         try:
             from jjjc_results_sync import sync_meeting
 
             out = sync_meeting(str(racing_date)[:10], str(course).upper())
+            ids = list(out.get("race_ids") or []) if out.get("ok") else []
             return {
                 "ok": bool(out.get("ok")),
                 "race_count": out.get("race_count"),
                 "pruned_orphan_races": out.get("pruned_orphan_races") or [],
                 "pruned_runners": out.get("pruned_runners") or 0,
                 "error": out.get("error"),
-            }
+            }, ids
         except Exception as e:
-            return {"ok": False, "error": str(e)}
+            return {"ok": False, "error": str(e)}, []
 
     def _canonical_race_ids(self, prefix: str) -> List[str]:
         """
@@ -1135,6 +1248,37 @@ class DataBacklogService:
         dry_run: bool = False,
         force: bool = False,
         enroll_meetings: Optional[Sequence[Tuple[str, str]]] = None,
+        throttle_reconcile: bool = False,
+    ) -> Dict[str, Any]:
+        """同一輪內共用每個賽日的賽果；throttle_reconcile 再跨輪限制重拉頻率。"""
+        kw = dict(
+            as_of=as_of,
+            retention_days=retention_days,
+            limit=limit,
+            threshold=threshold,
+            dry_run=dry_run,
+            force=force,
+            enroll_meetings=enroll_meetings,
+        )
+        if force or enroll_meetings is not None:
+            return self._run_tick_pass(**kw)
+        self._pass_cache = {}
+        try:
+            return self._run_tick_pass(**kw, throttle_reconcile=throttle_reconcile)
+        finally:
+            self._pass_cache = None
+
+    def _run_tick_pass(
+        self,
+        *,
+        as_of: Optional[date],
+        retention_days: int,
+        limit: int,
+        threshold: float,
+        dry_run: bool,
+        force: bool,
+        enroll_meetings: Optional[Sequence[Tuple[str, str]]],
+        throttle_reconcile: bool = False,
     ) -> Dict[str, Any]:
         """
         tick 一輪：入列掃描 → 處理到期項 →（可選）NLP。
@@ -1145,7 +1289,16 @@ class DataBacklogService:
             as_of=today, retention_days=retention_days
         )
         enroll_report: List[Dict[str, Any]] = []
+        n_reused = 0
         for d, c in meetings:
+            if throttle_reconcile and self._pass_cache is not None:
+                cached = self._cached_sync_ids(d, c, today)
+                if cached:
+                    n_reused += 1
+                    self._pass_entry(d, c).update(
+                        race_ids=cached,
+                        reconcile={"ok": True, "race_count": len(cached)},
+                    )
             enroll_report.extend(
                 self.enroll_meeting(
                     d,
@@ -1189,6 +1342,7 @@ class DataBacklogService:
             "as_of": today.isoformat(),
             "retention_days": retention_days,
             "n_meetings_scanned": len(meetings),
+            "n_results_reused": n_reused,
             "n_enroll_actions": len(enroll_report),
             "n_processed": len(processed),
             "new_upserts": new_upserts,

@@ -129,6 +129,68 @@ class DataBacklogTest(unittest.TestCase):
                     {"eid": f"{rid}_{hn}", "txt": f"沿途走勢 {hn}"},
                 )
 
+    def _tick(self, svc, **kw):
+        with patch.object(svc, "maybe_run_nlp_pipeline", return_value={}), patch(
+            "jjjc_text_reports_sync.sync_meeting",
+            return_value={"ok": True, "waiting": True},
+        ):
+            return svc.run_tick_pass(
+                as_of=date(2026, 9, 10), throttle_reconcile=True, **kw
+            )
+
+    def test_tick_pass_fetches_results_once_and_throttles(self):
+        from data_backlog import DataBacklogService
+
+        self._seed_runners(10)
+        svc = DataBacklogService(engine=self.engine)
+        synced = {"ok": True, "race_count": 1, "race_ids": ["20260906ST01"]}
+        with patch("jjjc_results_sync.sync_meeting", return_value=synced) as sync, patch(
+            "jjjc_results_sync.fetch_export"
+        ) as fetch:
+            first = self._tick(svc)
+            self.assertEqual(first["n_processed"], 2)
+            self.assertEqual(sync.call_count, 1)
+
+            second = self._tick(svc)
+            self.assertEqual(second["n_results_reused"], 1)
+            self.assertEqual(sync.call_count, 1)
+
+            # 間隔內入庫的評述仍會即時標為完成
+            self._seed_comments(list(range(1, 11)))
+            self._tick(svc)
+            self.assertEqual(
+                svc.get_item("2026-09-06", "ST", "running_comment")["status"], "done"
+            )
+
+            # 庫內賽果變動 → 立即重新對齊
+            self._seed_runners(3, race_no=2)
+            self._tick(svc)
+            self.assertEqual(sync.call_count, 2)
+
+            with self.engine.begin() as conn:
+                conn.execute(
+                    text("UPDATE data_backlog_sync SET synced_at='2026-01-01T00:00:00+00:00'")
+                )
+            self._tick(svc)
+            self.assertEqual(sync.call_count, 3)
+            fetch.assert_not_called()
+
+    def test_tick_pass_does_not_cache_failed_sync(self):
+        from data_backlog import DataBacklogService
+
+        self._seed_runners(10)
+        svc = DataBacklogService(engine=self.engine)
+        with patch(
+            "jjjc_results_sync.sync_meeting", side_effect=RuntimeError("down")
+        ) as sync, patch(
+            "jjjc_results_sync.fetch_export", side_effect=RuntimeError("down")
+        ) as fetch:
+            self._tick(svc)
+            self.assertEqual(sync.call_count, 1)
+            self.assertEqual(fetch.call_count, 1)
+            self._tick(svc)
+            self.assertEqual(sync.call_count, 2)
+
     def test_coverage_and_enroll_open(self):
         self._seed_runners(10)
         self._seed_comments([1, 2, 3])  # 30%

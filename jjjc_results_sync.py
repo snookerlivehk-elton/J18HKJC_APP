@@ -1212,6 +1212,13 @@ def sync_meeting(
             "runner_upserted": 0,
         }
     out = upsert_payload(payload)
+    out["race_ids"] = sorted(
+        {
+            str(r.get("race_id") or "").strip()
+            for r in races
+            if isinstance(r, dict) and str(r.get("race_id") or "").strip()
+        }
+    )
     out["racing_date"] = _normalize_date(racing_date)
     out["course"] = course.upper()
     if upstream_fetch is not None:
