@@ -1217,28 +1217,6 @@ class MeetingPipeline:
         except Exception:
             return pd.DataFrame()
 
-    def stage_help(self, stage: str) -> str:
-        return STAGE_HELP.get(stage, "")
-
-    def stage_preview(self, racing_date: str, course: str) -> List[Dict[str, Any]]:
-        """各階段就緒預覽（不寫庫；供 Ops Center 總覽）。"""
-        ready = self.refresh_readiness(racing_date, course)
-        rows: List[Dict[str, Any]] = []
-        for stage, label in STAGES:
-            info = ready.get(stage) or {}
-            rows.append(
-                {
-                    "stage": stage,
-                    "label": label,
-                    "status": info.get("status", STATUS_PENDING),
-                    "detail": info.get("detail", ""),
-                    "manual": bool(info.get("manual")),
-                    "primary_action": STAGE_PRIMARY_ACTION.get(stage),
-                    "help": STAGE_HELP.get(stage, ""),
-                }
-            )
-        return rows
-
     def complete_stage(
         self,
         racing_date: str,

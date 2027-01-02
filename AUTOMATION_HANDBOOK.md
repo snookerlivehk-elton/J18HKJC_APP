@@ -259,7 +259,7 @@ NLP／沿路走勢：賽後／遺留鏈（§11.4），不擋賽前 Form AI／正
 | 24h+ | 仍 waiting → 繼續探；fail 僅限真・HTTP／解析錯 |
 | 多日未齊 | fail_count 達上限 → `failed`＋通知人工 |
 
-備援：夜間 GHA `batch_crawler`／J18 歷史 API 仍可補洞，但**主路徑是 jjjc results export**。
+備援：手動 `batch_crawler`／J18 歷史 API 仍可補洞，但**主路徑是 jjjc results export**。
 
 ---
 
@@ -283,7 +283,7 @@ UI：`views/meeting_ops.py`（放行／略過／清除覆寫／各 stage 手動�
 |------|-------------------|------|
 | `meeting_tick.py` 賽後 RESULTS→SETTLED＋text-reports | ✅ 已有（含 cooldown／max fails／dry-run） | 加輕探、`content_updated_at` 去重、+12h 窗 |
 | 賽前 racecard→SG→FG→factors→Form AI→snapshot | ✅ `mode=pre_race`／`all`（Form AI 硬閘 SG+FG+FACTORS；快照硬閘再加 FORM_AI） | 輕探 fingerprint；Webhook |
-| Railway／阿里雲 Cron | `start-tick.sh` 預設 `mode=all`；GHA 每小時 | 雙邊常駐確認掛載 |
+| Railway／阿里雲 Cron | `start-tick.sh` 預設 `mode=all` | 雙邊常駐確認掛載 |
 | 廣告賽前／賽後文案自動 | ✅ 海報跟快照；賽前 social＋賽後 promo／copy 經 tick（`ad_copy_jobs.py`） | 通知／儀表板歸檔瀏覽 |
 | Webhook 由 JJJC 推送 | ❌ | 優化項（可替代部分輪詢） |
 | 作戰室「標準流程」可視化 | 有 stage 狀態；缺一頁式 SOP 引導 | 手冊＋UI 對齊本文件 |
@@ -323,7 +323,7 @@ UI：`views/meeting_ops.py`（放行／略過／清除覆寫／各 stage 手動�
 2. [x] 動作序：`sync_jjjc_racecard` → SG／FG（JJJC→CMS）→ factors → form_ai 背景 → snapshot（硬閘）  
 3. [x] 每步 cooldown／manual_override；dry-run  
 4. [ ] 作戰室 readiness 對照驗收（阿里雲）  
-5. [ ] 確認兩邊 Cron／GHA 已用 `mode=all`
+5. [ ] 確認 Cron 已用 `mode=all`
 ### Phase D — 附屬自動化
 
 1. [x] 快照後確保海報（既有 `AD_OUTPUT_ON_SNAPSHOT`）  
@@ -373,7 +373,7 @@ python meeting_tick.py --mode all --json
 
 ### 8.4 GitHub Actions
 
-`.github/workflows/meeting_tick.yml`：`tick-railway` / `tick-aliyun`（缺 secret 則 skip）。
+已移除。自動化只由阿里雲執行：cron 每 30 分鐘及 `j18-meeting-tick.timer` 每小時呼叫 `/usr/local/sbin/j18-meeting-tick.sh`（日誌 `/var/log/j18/meeting-tick.log`）；另有每小時 `/usr/local/sbin/j18-mirror-sync.sh`。
 
 ---
 
@@ -723,7 +723,7 @@ Railway Cron ──► meeting_tick ──► Railway DB ──► Railway 網�
 | 步 | 內容 |
 |----|------|
 | B1 | `data_backlog` 表 + 缺文字／名次入列 | ✅ `data_backlog.py` |
-| B2 | tick 順路：**JJJC 文字主路徑**＋退避；UI 遺留清單 | ✅ post_race／all 掛載；`views/data_backlog.py`＋作戰室③ |
+| B2 | tick 順路：**JJJC 文字主路徑**＋退避；UI 遺留清單 | ✅ post_race／all 掛載；`views/ops_center.py`＋作戰室③ |
 | B3 | ✅ 與 JJJC 對齊三支 export：`jjjc_speedguide_sync`／`jjjc_formguide_sync`／`jjjc_text_reports_sync`（見 §1.3） |
 | B4 | 新評述 → NLP batch（limit） | ✅ `MEETING_TICK_BACKLOG_AUTO_NLP`（預設 true；pending>0 亦會抽） |
 | B4b | 賽後整日 NLP（對齊 UI 後台整日 NLP） | ✅ `MEETING_TICK_AUTO_NLP_MEETING`（預設 true）→ `run_nlp_meeting_chain` |
@@ -790,7 +790,6 @@ Railway Cron ──► meeting_tick ──► Railway DB ──► Railway 網�
 |----|------|
 | **數據營運中心** `views/ops_center.py` | 多日總覽、告警、遺留、介入報告、一鍵遺留鏈 |
 | **作戰室** `views/meeting_ops.py` | 單日深挖、一鍵完成階段、drill-down、手動 sync／放行／略過 |
-| **舊頁** data_control／data_backlog | 導流 stub，避免書籤失效 |
 
 **程式現況（2026-09-11）：** ✅ Ops Center＋作戰室一鍵；`ops_incidents.py`；tick 掃描 needs_human；`MEETING_TICK_BACKLOG_AUTO_FACTORS` 預設 true；`notify_admins` Resend 入口（文案後期優化）。
 

@@ -251,11 +251,6 @@ def display_trainer_name(row: Dict[str, Any], *extra: Any) -> Optional[str]:
     )
 
 
-def merge_prefer_zh(new: Any, existing: Any) -> Optional[str]:
-    """UPDATE 時：新值係英文、庫內已係中文 → 保留中文。"""
-    return prefer_zh_text(new, existing)
-
-
 _REAL_HORSE_CODE_RE = re.compile(r"^[A-Z]\d{3,}$")
 _SYNTHETIC_BRAND_RE = re.compile(r"^H\d{2}$")  # results 無 code 時 H01–H14
 
@@ -421,17 +416,6 @@ def effective_text(runner: Dict[str, Any], *keys: str) -> Optional[str]:
         if text_nonempty(t):
             return html.unescape(str(t)).strip()
     return None
-
-
-def database_url_sync(use_sqlite: bool, sqlite_path: str) -> str:
-    if use_sqlite:
-        return f"sqlite:///{sqlite_path}"
-    url = os.getenv("DATABASE_URL") or os.getenv(
-        "DATABASE_URL_SYNC", "postgresql://user:password@localhost:5432/j18db"
-    )
-    if url.startswith("postgres://"):
-        url = url.replace("postgres://", "postgresql://", 1)
-    return url
 
 
 def content_meta(payload: Dict[str, Any], row: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:

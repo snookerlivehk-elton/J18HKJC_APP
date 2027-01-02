@@ -187,7 +187,7 @@ races_df = engine.get_upcoming_races()
 if races_df.empty:
     st.warning(
         "尚無賽日排位。"
-        + ("請到資料控制中心抓取。" if is_admin() else "請稍後再試或聯絡管理員。")
+        + ("請到賽日作戰室抓取。" if is_admin() else "請稍後再試或聯絡管理員。")
     )
     st.stop()
 
