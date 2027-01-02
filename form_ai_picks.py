@@ -9,7 +9,7 @@ Form AI 獨立推介／排名（不混入模型權重）。
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
@@ -35,11 +35,6 @@ def compute_ai_combo(ai_score: Any, confidence: Any) -> Optional[float]:
         return round(sc * cf, 4)
     except (TypeError, ValueError):
         return None
-
-
-def win_pick_count(values: Sequence[float], *, ratio: float = 0.70) -> int:
-    """相容舊介面：對已排序數值（份額或 combo）爭勝 1～2。"""
-    return win_pick_count_from_shares(values, ratio=ratio)
 
 
 def sort_by_ai_combo(rows: List[dict]) -> List[dict]:
@@ -153,26 +148,6 @@ def build_ai_picks(
         "ranked": ranked,
         "message": None,
     }
-
-
-def ai_map_from_dataframe(ai_df: Optional[pd.DataFrame]) -> Dict[int, dict]:
-    out: Dict[int, dict] = {}
-    if ai_df is None or ai_df.empty:
-        return out
-    for _, a in ai_df.iterrows():
-        try:
-            hno = int(a["horse_no"])
-        except (TypeError, ValueError):
-            continue
-        sc = float(a["ai_score"]) if pd.notna(a.get("ai_score")) else None
-        cf = float(a["confidence"]) if pd.notna(a.get("confidence")) else None
-        out[hno] = {
-            "ai_score": sc,
-            "confidence": cf,
-            "ai_combo": compute_ai_combo(sc, cf),
-            "summary": a.get("summary"),
-        }
-    return out
 
 
 def _as_prob(v: Any) -> Optional[float]:

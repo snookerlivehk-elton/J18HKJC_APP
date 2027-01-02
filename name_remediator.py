@@ -271,29 +271,6 @@ def remediate_meeting(
             eng.dispose()
 
 
-def count_latin_runners(engine, prefix: Optional[str] = None) -> int:
-    params: Dict[str, Any] = {}
-    where = "1=1"
-    if prefix:
-        where = "race_id LIKE :p || '%'"
-        params["p"] = prefix
-    with engine.connect() as conn:
-        rows = conn.execute(
-            text(
-                f"""
-                SELECT horse_name, jockey_name, trainer_name FROM runners
-                WHERE {where}
-                """
-            ),
-            params,
-        ).fetchall()
-    n = 0
-    for h, j, t in rows:
-        if looks_latin_name(h) or looks_latin_name(j) or looks_latin_name(t):
-            n += 1
-    return n
-
-
 def main(argv: Optional[List[str]] = None) -> int:
     p = argparse.ArgumentParser(description="修復 runners 英文馬／騎／練名 → 中文")
     p.add_argument("--date", help="YYYY-MM-DD")

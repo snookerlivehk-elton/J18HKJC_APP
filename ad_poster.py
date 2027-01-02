@@ -104,17 +104,6 @@ THEME_STYLES = {
 }
 WEEKDAY_ZH = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
 
-# 舊測試／相容常數（不再用於主渲染）
-POSTER_W = BLANK_W
-POSTER_H = BLANK_H
-TABLE_LEFT = RACE_COL[0]
-TABLE_RIGHT = CONTENT_X1
-COL_RACE = RACE_COL
-COL_PICKS = [(185, 430), (430, 690), (690, 950), (950, 1220)]
-ROW_H = max(1, (SLICE_MID_END - SLICE_TOP_END) // REF_N_ROWS)
-# 相容舊名稱
-DATE_PILL_FILL = THEME_STYLES["night"]["date_pill_fill"]
-
 
 def _max_bytes() -> int:
     try:
@@ -256,41 +245,6 @@ def font_status() -> Dict[str, Any]:
         except Exception as e:
             err = str(e)
     return {"path": path, "ok": ok, "error": err}
-
-
-def _template_path(track: str) -> Path:
-    stem = "model_base" if track == "model" else "ai_base"
-    for ext in (".jpg", ".jpeg", ".png"):
-        p = TEMPLATE_DIR / f"{stem}{ext}"
-        if p.is_file():
-            return p
-    return TEMPLATE_DIR / f"{stem}.jpg"
-
-
-def ensure_default_templates() -> None:
-    TEMPLATE_DIR.mkdir(parents=True, exist_ok=True)
-    from PIL import Image
-
-    specs = {
-        "model_base.jpg": ((8, 48, 32), (4, 18, 14)),
-        "ai_base.jpg": ((10, 40, 52), (8, 16, 28)),
-    }
-    for name, (c0, c1) in specs.items():
-        path = TEMPLATE_DIR / name
-        png = TEMPLATE_DIR / name.replace(".jpg", ".png")
-        if path.is_file() or png.is_file():
-            continue
-        w, h = POSTER_W, POSTER_H
-        img = Image.new("RGB", (w, h), c0)
-        px = img.load()
-        for y in range(h):
-            t = y / max(h - 1, 1)
-            r = int(c0[0] * (1 - t) + c1[0] * t)
-            g = int(c0[1] * (1 - t) + c1[1] * t)
-            b = int(c0[2] * (1 - t) + c1[2] * t)
-            for x in range(w):
-                px[x, y] = (r, g, b)
-        img.save(path, "JPEG", quality=82, optimize=True)
 
 
 def build_payload_from_prediction(
@@ -520,45 +474,6 @@ def build_payload_from_snapshot_rows(
     )
 
 
-def generate_copy(payload: RaceAdPayload, track: str) -> Dict[str, str]:
-    date_s = payload.racing_date
-    course = payload.course
-    rn = payload.race_num
-    title = f"第{rn}場" if rn is not None else payload.race_id
-    picks = _limit_picks(_picks_for_track(payload, track))
-    if track == "fused":
-        headline = f"【{BRAND_NAME} 綜合推介】{date_s} {course} {title}"
-        line = "綜合推介："
-        empty = "本場暫無綜合推介。"
-    elif track == "model":
-        headline = f"【{BRAND_NAME} 模型推介】{date_s} {course} {title}"
-        line = "模型推介："
-        empty = "本場暫無模型推介。"
-    else:
-        headline = f"【{BRAND_NAME} AI 馬評】{date_s} {course} {title}"
-        line = "AI 馬評推介："
-        empty = payload.ai_skip_message or "本場 AI 信心不足／暫無評價，不推。"
-
-    if track == "ai" and payload.ai_skipped and not picks:
-        body = empty
-    elif not picks:
-        body = empty
-    else:
-        # 嚴格跟公司原圖：只顯示「馬號 馬名」，不含勝率
-        parts = [f"{p.horse_no} {p.horse_name}" for p in picks]
-        body = "、".join(parts)
-
-    cta = f"⚠️ 內容只供資料研究及參考，不構成投注建議。關注 {BRAND_NAME} 睇模型紀錄同系統更新。未滿18歲切勿參與賭博。"
-    full = f"{headline}\n{line}{body}\n\n{cta}"
-    return {
-        "track": track,
-        "headline": headline,
-        "picks_line": f"{line}{body}",
-        "cta": cta,
-        "full": full,
-    }
-
-
 def generate_meeting_copy(payloads: Sequence[RaceAdPayload], track: str) -> Dict[str, str]:
     if not payloads:
         return {"track": track, "headline": "", "full": "", "cta": ""}
@@ -587,31 +502,6 @@ def generate_meeting_copy(payloads: Sequence[RaceAdPayload], track: str) -> Dict
     cta = f"⚠️ 內容只供資料研究及參考，不構成投注建議。關注 {BRAND_NAME} 睇模型紀錄同系統更新。未滿18歲切勿參與賭博。"
     full = f"{headline}\n" + "\n".join(lines) + f"\n\n{cta}"
     return {"track": track, "headline": headline, "label": label, "full": full, "cta": cta}
-
-
-def _draw_text(draw, xy, text, font, fill, *, anchor="lt"):
-    draw.text(xy, text, font=font, fill=fill, anchor=anchor)
-
-
-def _short_name(name: str, max_chars: int = 4) -> str:
-    s = str(name or "").strip()
-    if len(s) <= max_chars:
-        return s
-    return s[:max_chars]
-
-
-def _format_picks_line(picks: Sequence[PickItem], *, compact: bool) -> str:
-    if not picks:
-        return "—"
-    parts = []
-    name_len = 3 if compact else 4
-    for p in picks:
-        nm = _short_name(p.horse_name, name_len)
-        if compact:
-            parts.append(f"{'勝' if p.tag == '爭勝' else '推'}#{p.horse_no}{nm}{p.share_pct:.0f}%")
-        else:
-            parts.append(f"{p.tag} #{p.horse_no}{nm} {p.share_pct:.0f}%")
-    return "  ".join(parts)
 
 
 def _save_png_under(path: Path, rgb, *, max_bytes: Optional[int] = None) -> Dict[str, Any]:
@@ -644,21 +534,6 @@ def _save_png_under(path: Path, rgb, *, max_bytes: Optional[int] = None) -> Dict
         "path": str(path),
         "format": "PNG",
         "over_limit": len(data) > limit,
-    }
-
-
-def _save_jpeg_under(path: Path, rgb, *, max_bytes: Optional[int] = None) -> Dict[str, Any]:
-    """相容舊呼叫；公司海報改走 PNG。"""
-    return _save_png_under(path.with_suffix(".png") if path.suffix.lower() in {".jpg", ".jpeg"} else path, rgb, max_bytes=max_bytes)
-
-
-def _theme_paths(theme: str) -> Dict[str, Path]:
-    """相容舊切片資產；主渲染改走 blank_*.jpg。"""
-    return {
-        "header": COMPANY_DIR / f"{theme}_header.jpg",
-        "footer": COMPANY_DIR / f"{theme}_footer.jpg",
-        "full": COMPANY_DIR / f"{theme}_full.jpg",
-        "blank": _blank_template_path(theme),
     }
 
 
@@ -1025,17 +900,6 @@ def render_meeting_poster(
 
 
 
-# 相容舊測試／呼叫：單場仍可渲染（內部轉成 1 場 meeting）
-def render_poster_png(
-    payload: RaceAdPayload,
-    *,
-    track: str,
-    out_path: Path,
-) -> Path:
-    render_meeting_poster([payload], track=track, out_path=out_path)
-    return Path(out_path)
-
-
 def latest_paths(output_root: Optional[Path] = None) -> Dict[str, Path]:
     root = Path(output_root) if output_root else default_output_dir()
     return {
@@ -1331,15 +1195,6 @@ def generate_ads_from_snapshot_batch(
     )
 
 
-def list_ad_batches(output_root: Optional[Path] = None) -> List[str]:
-    """相容舊 UI：若根目錄有最新海報則回傳 ['latest']。"""
-    root = Path(output_root) if output_root else default_output_dir()
-    paths = latest_paths(root)
-    if paths["fused"].is_file() or paths["copy"].is_file():
-        return ["latest"]
-    return []
-
-
 def load_copy_json(batch_dir: Path) -> Dict[str, Any]:
     # batch_dir 可能是 out_root 或 out_root/latest
     for cand in (Path(batch_dir) / COPY_FILE, Path(batch_dir).parent / COPY_FILE, Path(batch_dir)):
@@ -1363,17 +1218,6 @@ def load_copy_json(batch_dir: Path) -> Dict[str, Any]:
         except Exception:
             return {}
     return {}
-
-
-def list_batch_images(batch_dir: Path) -> List[Path]:
-    root = Path(batch_dir)
-    if root.name == "latest":
-        root = root.parent
-    paths = latest_paths(root)
-    out = []
-    if paths["fused"].is_file():
-        out.append(paths["fused"])
-    return out
 
 
 def make_preview_jpeg(path: Path, *, max_width: int = 540, quality: int = 72) -> bytes:

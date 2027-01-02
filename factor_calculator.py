@@ -471,34 +471,6 @@ class FactorCalculator:
             df = df[~df["report_text"].apply(self.is_trivial_report)].copy()
         return df.head(limit).reset_index(drop=True)
 
-    def meeting_nlp_pending_count(self, racing_date: str, course: str) -> int:
-        """指定賽日尚有多少 runner 評述未寫 nlp_result（含 trivial，僅計有正文）。"""
-        self.ensure_nlp_result_column()
-        d = str(racing_date).replace("-", "")[:8]
-        c = str(course or "").upper()
-        if not d or not c:
-            return 0
-        prefix = f"{d}{c}"
-        try:
-            row = pd.read_sql(
-                text(
-                    """
-                    SELECT COUNT(*) AS n
-                    FROM text_reports
-                    WHERE nlp_result IS NULL
-                      AND entity_type = 'runner'
-                      AND entity_id LIKE :pfx || '%'
-                      AND report_text IS NOT NULL
-                      AND LENGTH(TRIM(report_text)) > 0
-                    """
-                ),
-                self.engine,
-                params={"pfx": prefix},
-            ).iloc[0]
-            return int(row["n"] or 0)
-        except Exception:
-            return 0
-
     def mark_trivial_reports_skipped(self, report_ids=None, limit: int = 500) -> int:
         """把空白／無特別報告直接寫入 skipped nlp_result，不呼叫 LLM。"""
         self.ensure_nlp_result_column()
@@ -676,29 +648,6 @@ class FactorCalculator:
         out.attrs["upcoming_horse_count"] = upcoming["horse_name"].nunique()
         out.attrs["race_count"] = len(race_ids)
         return out
-
-    def load_reports_for_meeting_day(
-        self,
-        racing_date,
-        course: str = None,
-        lookback_days: int = 360,
-        only_unprocessed: bool = True,
-    ) -> pd.DataFrame:
-        """整個賽日：該日（可加場地）所有排位場次的馬匹相關報告。"""
-        races = pd.read_sql(text("SELECT race_id, racing_date, course, race_num FROM upcoming_races"), self.engine)
-        if races.empty:
-            return pd.DataFrame()
-        races["racing_date"] = pd.to_datetime(races["racing_date"]).dt.strftime("%Y-%m-%d")
-        target = pd.to_datetime(racing_date).strftime("%Y-%m-%d")
-        matched = races[races["racing_date"] == target]
-        if course:
-            matched = matched[matched["course"].astype(str).str.upper() == str(course).upper()]
-        race_ids = matched.sort_values("race_num")["race_id"].astype(str).tolist()
-        return self.load_reports_for_upcoming_race(
-            race_ids,
-            lookback_days=lookback_days,
-            only_unprocessed=only_unprocessed,
-        )
 
     def save_nlp_result(self, report_id: int, result: dict) -> None:
         payload = json.dumps(result, ensure_ascii=False)
@@ -1719,39 +1668,6 @@ class FactorCalculator:
                     "early_sectional_sec": early_sec,
                 }
         return out
-
-    def explain_pace_score(self, horse_name: str, limit: int = 12) -> pd.DataFrame:
-        """步速分原料：可對 runner_sections + finish_order_num。"""
-        from sectionals_store import explain_pace_inputs
-
-        rows = explain_pace_inputs(self.engine, horse_name, limit=limit)
-        return pd.DataFrame(rows)
-
-    def explain_horse_form(self, horse_name: str, limit: int = 12) -> pd.DataFrame:
-        """
-        近績分原料：名次 → raw_score（勝/入位權重），再經時間衰減＋貝葉斯寫入 factor_scores。
-        此處列出最近出賽名次列，方便對 DB。
-        """
-        name = str(horse_name or "").strip()
-        if not name:
-            return pd.DataFrame()
-        q = text(
-            """
-            SELECT
-              ru.runner_id, ru.race_id, ru.horse_name, ru.finish_order_num,
-              ru.final_time, ra.distance_m, ra.class, ra.meeting_id
-            FROM runners ru
-            LEFT JOIN races ra ON ra.race_id = ru.race_id
-            WHERE ru.horse_name = :name
-              AND ru.finish_order_num IS NOT NULL
-            ORDER BY ru.race_id DESC
-            LIMIT :lim
-            """
-        )
-        try:
-            return pd.read_sql(q, self.engine, params={"name": name, "lim": int(limit)})
-        except Exception:
-            return pd.DataFrame()
 
     def calculate_pace_factor(self, df: pd.DataFrame = None) -> pd.DataFrame:
         """

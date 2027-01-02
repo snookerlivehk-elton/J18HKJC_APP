@@ -35,11 +35,6 @@ def scores_to_share_probs(scores) -> np.ndarray:
     return d / s
 
 
-def scores_to_win_probs_share(scores) -> np.ndarray:
-    """別名：總分 → 模型勝率（分差瓜分）。"""
-    return scores_to_share_probs(scores)
-
-
 def select_picks_by_share(
     probs: Sequence[float],
     *,

@@ -326,9 +326,3 @@ def render_account_bar():
         if st.button("登出", use_container_width=True):
             logout()
             st.rerun()
-
-
-def render_sidebar_account():
-    """相容舊呼叫：改為主區帳號列。"""
-    render_account_bar()
-

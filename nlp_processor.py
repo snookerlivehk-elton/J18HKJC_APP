@@ -65,20 +65,6 @@ class NLPProcessor:
             "Content-Type": "application/json",
         }
 
-    async def analyze_report(self, text: str, system_prompt: str) -> dict:
-        """呼叫 OpenAI API 分析賽後報告並回傳 JSON（async）。"""
-        if not self.is_ready():
-            raise ValueError("尚未設定 OPENAI_API_KEY")
-
-        async with httpx.AsyncClient(timeout=45.0) as client:
-            response = await client.post(
-                self.base_url, headers=self._headers(), json=self._payload(text, system_prompt)
-            )
-            response.raise_for_status()
-            data = response.json()
-            content = data["choices"][0]["message"]["content"]
-            return self._parse_content(content)
-
     def analyze_report_sync(self, text: str, system_prompt: str = None) -> dict:
         """同步版，供 Streamlit 按鈕直接呼叫。"""
         if not self.is_ready():

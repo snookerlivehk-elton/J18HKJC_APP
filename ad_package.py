@@ -486,15 +486,6 @@ def _session_daypart(meeting: Dict[str, Any]) -> str:
     return "今日"
 
 
-def _venue_hashtag(meeting: Dict[str, Any]) -> str:
-    code = str(meeting.get("venue_code") or meeting.get("course") or "").upper()
-    if code in {"ST", "沙田"}:
-        return "#沙田"
-    if code in {"HV", "跑馬地", "谷"}:
-        return "#跑馬地"
-    return ""
-
-
 def _session_hashtag(meeting: Dict[str, Any]) -> str:
     session = str(meeting.get("session") or "").strip()
     if session == "夜":
