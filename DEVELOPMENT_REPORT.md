@@ -351,7 +351,7 @@ OpenAPI：部署後 `/docs`。
 ### 5.3 賽後自動化
 
 > **詳情與標準 SOP**：見 [`AUTOMATION_HANDBOOK.md`](AUTOMATION_HANDBOOK.md)。  
-> **已落地**：`meeting_tick.py`（`mode=post_race`）+ `start-tick.sh` + GHA `meeting_tick.yml`。  
+> **已落地**：`meeting_tick.py`（`mode=post_race`）+ `start-tick.sh`。  
 > **原則**：狀態機 + 短 Cron；依 readiness 重試；空 export → waiting；禁止無限狂爬。  
 > **下一步**：輕探／generated_at 去重、對齊 JJJC 完場 +12h；再做賽前 `mode=pre_race`。
 

@@ -181,14 +181,12 @@ curl -sS -X POST -H "Authorization: Bearer $KEY" \
 
 常見原因：
 1. Railway **redeploy 清咗 ephemeral `ad_output/`**，而 Ad API **未設 `DATABASE_URL`**（讀唔到 dual-write）
-2. GitHub Actions `meeting_tick` 失敗：secret 用咗 `postgres.railway.internal` 或根本未設 → **無快照／無 ingest**
+2. `meeting_tick` 失敗 → **無快照／無 ingest**
 3. Tick 有快照但漏設 `AD_API_BASE_URL` + `AD_API_KEY` → 只寫 DB，production HTTP API 仍空
 
 `GET /health` 會帶 `store`（disk／db count、`database_url_configured`、`use_sqlite`、latest ready）。
 
 **Ad API Railway Variables（必填）：** `DATABASE_URL`（可與 Streamlit 同一 Postgres）、`AD_API_KEY`、`AD_API_PUBLIC_BASE`。有 Postgres URL 時會自動用 PG（即使 `USE_SQLITE` 仍係預設 true）；建議仍顯式設 `USE_SQLITE=false`。
-
-**GHA Secrets（Meeting Tick → Railway）：** `RAILWAY_DATABASE_URL` = **Public proxy URL**（`*.proxy.rlwy.net`），另加 `AD_API_BASE_URL`／`AD_API_KEY`／`OPENAI_*`／`JJJC_API_BASE`
 
 由已有快照重產＋推送：
 
