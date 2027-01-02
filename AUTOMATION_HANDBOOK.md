@@ -723,7 +723,7 @@ Railway Cron ──► meeting_tick ──► Railway DB ──► Railway 網�
 | 步 | 內容 |
 |----|------|
 | B1 | `data_backlog` 表 + 缺文字／名次入列 | ✅ `data_backlog.py` |
-| B2 | tick 順路：**JJJC 文字主路徑**＋退避；UI 遺留清單 | ✅ post_race／all 掛載；`views/data_backlog.py`＋作戰室③ |
+| B2 | tick 順路：**JJJC 文字主路徑**＋退避；UI 遺留清單 | ✅ post_race／all 掛載；`views/ops_center.py`＋作戰室③ |
 | B3 | ✅ 與 JJJC 對齊三支 export：`jjjc_speedguide_sync`／`jjjc_formguide_sync`／`jjjc_text_reports_sync`（見 §1.3） |
 | B4 | 新評述 → NLP batch（limit） | ✅ `MEETING_TICK_BACKLOG_AUTO_NLP`（預設 true；pending>0 亦會抽） |
 | B4b | 賽後整日 NLP（對齊 UI 後台整日 NLP） | ✅ `MEETING_TICK_AUTO_NLP_MEETING`（預設 true）→ `run_nlp_meeting_chain` |
@@ -790,7 +790,6 @@ Railway Cron ──► meeting_tick ──► Railway DB ──► Railway 網�
 |----|------|
 | **數據營運中心** `views/ops_center.py` | 多日總覽、告警、遺留、介入報告、一鍵遺留鏈 |
 | **作戰室** `views/meeting_ops.py` | 單日深挖、一鍵完成階段、drill-down、手動 sync／放行／略過 |
-| **舊頁** data_control／data_backlog | 導流 stub，避免書籤失效 |
 
 **程式現況（2026-09-11）：** ✅ Ops Center＋作戰室一鍵；`ops_incidents.py`；tick 掃描 needs_human；`MEETING_TICK_BACKLOG_AUTO_FACTORS` 預設 true；`notify_admins` Resend 入口（文案後期優化）。
 

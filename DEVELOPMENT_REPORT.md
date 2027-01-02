@@ -91,8 +91,6 @@ views/home.py            # 系統主頁（載歷史、重算因子）
 views/whitelist.py       # 白名單 CRUD（僅 admin）
 views/ops_center.py       # 數據營運中心（多日總覽／遺留／介入報告）
 views/meeting_ops.py     # 賽日作戰室（單日深挖／一鍵介入）
-views/data_control.py    # 舊頁導流 → ops_center
-views/data_backlog.py    # 舊頁導流 → ops_center
 ops_incidents.py         # 介入報告＋notify_admins（Resend 入口）
 views/ad_output.py       # 廣告輸出（公司原圖風格全賽日 PNG）
 views/raceday.py         # 賽日速覽（用戶主畫面）
@@ -335,7 +333,7 @@ OpenAPI：部署後 `/docs`。
 - `fixture_crawler.py` → `fixtures`（無參數當月頁才有當月；`CalMonth=當月` 可能空殼）
 - `meeting_pipeline.py`：`refresh_readiness` + stage + 一鍵 `complete_stage`／`run_backlog_chain` + 場次 drill-down
 - `ops_incidents.py`：needs_human／人工介入 → `ops_incident_reports`；`notify_admins`（Resend stub）
-- UI：`views/ops_center.py`（多日總覽）＋`views/meeting_ops.py`（單日介入）；舊 data_control／data_backlog 導流
+- UI：`views/ops_center.py`（多日總覽）＋`views/meeting_ops.py`（單日介入）
 
 階段：`FIXTURE → RACECARD → SPEEDGUIDE → FORMGUIDE → FACTORS → NLP → FORM_AI → SNAPSHOT → RESULTS → SETTLED`
 
