@@ -34,4 +34,5 @@ exec python meeting_tick.py \
   --mode "${MODE}" \
   --lookback-days "${LOOKBACK}" \
   --lookahead-days "${LOOKAHEAD}" \
+  --wide-sweep \
   --json

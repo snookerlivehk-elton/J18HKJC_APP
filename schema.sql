@@ -401,3 +401,10 @@ CREATE TABLE IF NOT EXISTS ad_archives (
 
 ALTER TABLE prediction_snapshot_batches
     ADD COLUMN IF NOT EXISTS ad_status VARCHAR(20);
+
+-- 常用查詢索引（既有資料庫由 meeting_tick 經 db_indexes.py 自動補上）
+CREATE INDEX IF NOT EXISTS idx_payouts_race ON payouts(race_id, bet_type);
+CREATE INDEX IF NOT EXISTS idx_upcoming_runners_race ON upcoming_runners(race_id);
+CREATE INDEX IF NOT EXISTS idx_upcoming_formguide_race ON upcoming_formguide(race_id);
+CREATE INDEX IF NOT EXISTS idx_upcoming_form_ai_race ON upcoming_form_ai(race_id);
+CREATE INDEX IF NOT EXISTS idx_upcoming_speedguide_race ON upcoming_speedguide(race_id);

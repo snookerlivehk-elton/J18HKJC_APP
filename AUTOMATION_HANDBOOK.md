@@ -373,7 +373,15 @@ python meeting_tick.py --mode all --json
 
 ### 8.4 GitHub Actions
 
-已移除。自動化只由阿里雲執行：cron 每 30 分鐘及 `j18-meeting-tick.timer` 每小時呼叫 `/usr/local/sbin/j18-meeting-tick.sh`（日誌 `/var/log/j18/meeting-tick.log`）；另有每小時 `/usr/local/sbin/j18-mirror-sync.sh`。
+已移除。自動化只由阿里雲執行。
+
+### 8.5 單一排程
+
+部署新版 `j18-web` 後執行 `bash scripts/install-aliyun-tick.sh`（預覽）再加 `--apply`，把 cron、`j18-meeting-tick.timer` 和 `j18-mirror-sync.sh` 合併為每 30 分鐘一次的 cron（日誌 `/var/log/j18/meeting-tick.log`）。
+
+- `--wide-sweep`：每小時一次把視窗擴到回看 14 日／前瞻 7 日，取代 `j18-mirror-sync.sh`。
+- 排程鎖：同一時間只跑一輪 tick（主機 `flock` ＋ Postgres advisory lock）。
+- 遺留清單重拉賽果：賽後 1 日內每 2 小時、其後每 12 小時一次（`MEETING_TICK_BACKLOG_RECONCILE_RECENT_SEC`／`MEETING_TICK_BACKLOG_RECONCILE_SEC`）；庫內賽果有變或手動入列會立即重拉。
 
 ---
 
