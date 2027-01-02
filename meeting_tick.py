@@ -49,9 +49,10 @@ import argparse
 import json
 import os
 import sys
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
 
 import pandas as pd
 from sqlalchemy import text
@@ -198,6 +199,14 @@ DEFAULT_SECTIONALS_LIMIT = int(
     os.getenv("MEETING_TICK_SECTIONALS_LIMIT", "8") or 8
 )
 SECTIONALS_TIMES_STAGE = "SECTIONALS_TIMES"
+
+# --wide-sweep：每小時一次把視窗擴到回看 14 日／前瞻 7 日
+WIDE_SWEEP_LOOKBACK_DAYS = int(os.getenv("MEETING_TICK_WIDE_LOOKBACK_DAYS", "14") or 14)
+WIDE_SWEEP_LOOKAHEAD_DAYS = int(os.getenv("MEETING_TICK_WIDE_LOOKAHEAD_DAYS", "7") or 7)
+# 略少於一小時，避免每 30 分鐘的排程因幾秒誤差拖到 90 分鐘
+WIDE_SWEEP_INTERVAL_SEC = int(os.getenv("MEETING_TICK_WIDE_INTERVAL_SEC", "3300") or 3300)
+WIDE_SWEEP_KEY = ("1970-01-01", "ALL", "WIDE_SWEEP")
+TICK_LOCK_ID = 18018001
 
 POST_RACE_MODE = "post_race"
 PRE_RACE_MODE = "pre_race"
@@ -1531,6 +1540,14 @@ class MeetingTickRunner:
 
         report["n_meetings"] = len(report["meetings"])
         return report
+
+    def claim_wide_sweep(self) -> bool:
+        """距上次擴窗掃描夠久才回 True，並先記下時間（中途失敗也不會每輪重掃）。"""
+        last = _parse_ts(self.get_tick_state(*WIDE_SWEEP_KEY).get("last_attempt_at"))
+        if last is not None and (_utcnow() - last).total_seconds() < WIDE_SWEEP_INTERVAL_SEC:
+            return False
+        self.record_tick_attempt(*WIDE_SWEEP_KEY, ok=True, status=STATUS_OK)
+        return True
 
     def run_all(
         self,
@@ -2868,6 +2885,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default=DEFAULT_COOLDOWN_FAILED_SEC,
     )
     p.add_argument("--max-fails", type=int, default=DEFAULT_MAX_FAILS)
+    p.add_argument(
+        "--wide-sweep",
+        action="store_true",
+        help="排程用：每小時一次把視窗擴到回看 14 日／前瞻 7 日（僅 --mode all）",
+    )
     p.add_argument("--json", action="store_true", help="stdout 只輸出 JSON report")
     return p
 
@@ -2898,6 +2920,38 @@ def _report_has_hard_error(report: Dict[str, Any]) -> bool:
     return hard
 
 
+@contextmanager
+def tick_lock(engine: Any) -> Iterator[bool]:
+    """Postgres advisory lock：同一時間只跑一輪 tick，程序結束即自動釋放。"""
+    if engine.dialect.name != "postgresql":
+        yield True
+        return
+    conn = None
+    acquired = True
+    try:
+        # autocommit：避免長跑時被 idle_in_transaction_session_timeout 斷線而丟鎖
+        conn = engine.connect().execution_options(isolation_level="AUTOCOMMIT")
+        acquired = bool(
+            conn.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": TICK_LOCK_ID}).scalar()
+        )
+    except Exception as exc:
+        print(f"[meeting_tick] 無法取得排程鎖，照常執行: {exc}", file=sys.stderr)
+        if conn is not None:
+            conn.close()
+        conn = None
+    try:
+        yield acquired
+    finally:
+        if conn is not None:
+            try:
+                if acquired:
+                    conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": TICK_LOCK_ID})
+            except Exception:
+                conn.invalidate()
+            finally:
+                conn.close()
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = build_arg_parser().parse_args(argv)
     guards = TickGuards(
@@ -2907,6 +2961,29 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         force=bool(args.force),
     )
     runner = MeetingTickRunner(guards=guards)
+    if args.dry_run:
+        return _run_tick(runner, args)
+    with tick_lock(runner.pipe.engine) as acquired:
+        if not acquired:
+            print(
+                json.dumps(
+                    {
+                        "mode": args.mode,
+                        "skipped": True,
+                        "reason": "another meeting_tick is running",
+                    }
+                )
+            )
+            return 0
+        from db_indexes import ensure_indexes
+
+        idx = ensure_indexes(runner.pipe.engine)
+        if idx["created"] or idx["errors"]:
+            print(f"[meeting_tick] indexes: {idx}", file=sys.stderr)
+        return _run_tick(runner, args)
+
+
+def _run_tick(runner: MeetingTickRunner, args: argparse.Namespace) -> int:
     if args.mode == PRE_RACE_MODE:
         report = runner.run_pre_race(
             lookahead_days=args.lookahead_days,
@@ -2922,13 +2999,25 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             dry_run=bool(args.dry_run),
         )
     elif args.mode == ALL_MODE:
+        lookahead, lookback = args.lookahead_days, args.lookback_days
+        wide = (
+            args.wide_sweep
+            and not args.dry_run
+            and not args.racing_date
+            and runner.claim_wide_sweep()
+        )
+        if wide:
+            lookahead = max(lookahead, WIDE_SWEEP_LOOKAHEAD_DAYS)
+            lookback = max(lookback, WIDE_SWEEP_LOOKBACK_DAYS)
         report = runner.run_all(
-            lookahead_days=args.lookahead_days,
-            lookback_days=args.lookback_days,
+            lookahead_days=lookahead,
+            lookback_days=lookback,
             racing_date=args.racing_date,
             course=args.course,
             dry_run=bool(args.dry_run),
         )
+        if args.wide_sweep:
+            report["wide_sweep"] = bool(wide)
     else:
         print(f"unsupported mode: {args.mode}", file=sys.stderr)
         return 2

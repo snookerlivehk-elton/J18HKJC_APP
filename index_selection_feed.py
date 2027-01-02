@@ -104,6 +104,12 @@ def ensure_schema(engine=None) -> None:
                 """
             )
         )
+        conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS idx_index_sel_snapshots_race "
+                "ON index_sel_snapshots(race_id, id)"
+            )
+        )
     if own:
         engine.dispose()
 
