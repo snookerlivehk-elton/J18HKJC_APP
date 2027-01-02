@@ -12,7 +12,7 @@ import json
 import logging
 import os
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Sequence
 
 import pandas as pd
@@ -30,6 +30,13 @@ STATUS_RESOLVED = "resolved"
 SEVERITY_INFO = "info"
 SEVERITY_WARN = "warn"
 SEVERITY_CRIT = "crit"
+
+# 遺留評述距保留窗到期不足這些天數才告警
+BACKLOG_WARN_DAYS = 3
+BACKLOG_RETENTION_DAYS = int(os.getenv("MEETING_TICK_BACKLOG_RETENTION_DAYS", "14") or 14)
+# 賽日過了這些天數仍未解決的告警自動結案（已超出自動補救範圍）
+STALE_INCIDENT_DAYS = int(os.getenv("OPS_INCIDENT_STALE_DAYS", "30") or 30)
+MANUAL_RECORD_OPEN_DAYS = 7
 
 # 通知開關（發信實作可後期接 Resend）
 NOTIFY_ENABLED = (os.getenv("NOTIFY_ENABLED", "false") or "false").lower() in (
@@ -353,6 +360,92 @@ class OpsIncidentService:
                 },
             )
         return {"ok": True, "report_id": report_id, "status": STATUS_RESOLVED}
+
+    def expiring_backlog_meetings(self, today: Optional[date] = None) -> set:
+        """仍未補齊、且接近保留窗到期的 (racing_date, course)。"""
+        today = today or date.today()
+        newest = today - timedelta(days=max(0, BACKLOG_RETENTION_DAYS - BACKLOG_WARN_DAYS))
+        oldest = today - timedelta(days=BACKLOG_RETENTION_DAYS)
+        try:
+            with self.engine.connect() as conn:
+                rows = conn.execute(
+                    text(
+                        "SELECT racing_date, course FROM data_backlog "
+                        "WHERE status IN ('open', 'retrying') "
+                        "AND CAST(racing_date AS TEXT) BETWEEN :a AND :b"
+                    ),
+                    {"a": oldest.isoformat(), "b": newest.isoformat()},
+                ).fetchall()
+        except Exception:
+            return set()
+        return {(str(r[0])[:10], str(r[1]).upper()) for r in rows}
+
+    def auto_resolve(self, today: Optional[date] = None) -> Dict[str, Any]:
+        """關閉已自行恢復或已過時的告警。"""
+        today = today or date.today()
+        with self.engine.connect() as conn:
+            rows = conn.execute(
+                text(
+                    "SELECT report_id, racing_date, course, stage, reason_code, "
+                    "triggered_by, created_at FROM ops_incident_reports "
+                    "WHERE status IN ('open', 'acked')"
+                )
+            ).mappings().all()
+            if not rows:
+                return {"ok": True, "n_resolved": 0}
+            stages = {
+                (str(r[0])[:10], str(r[1]).upper(), str(r[2])): str(r[3])
+                for r in conn.execute(
+                    text("SELECT racing_date, course, stage, status FROM meeting_pipeline")
+                )
+            }
+        try:
+            with self.engine.connect() as conn:
+                fails = {
+                    (str(r[0])[:10], str(r[1]).upper()): int(r[2] or 0)
+                    for r in conn.execute(
+                        text(
+                            "SELECT racing_date, course, MAX(fail_count) "
+                            "FROM meeting_tick_state GROUP BY racing_date, course"
+                        )
+                    )
+                }
+        except Exception:
+            fails = None
+        expiring = self.expiring_backlog_meetings(today)
+
+        def age(value: Any) -> int:
+            try:
+                return (today - date.fromisoformat(str(value)[:10])).days
+            except ValueError:
+                return 0
+
+        n = 0
+        for r in rows:
+            d, c = str(r["racing_date"] or "")[:10], str(r["course"] or "").upper()
+            code, stage = str(r["reason_code"]), str(r["stage"] or "")
+            why = ""
+            if code.startswith("manual_"):
+                if age(r["created_at"]) > MANUAL_RECORD_OPEN_DAYS:
+                    why = "人工操作紀錄已歸檔"
+            elif code in ("stage_failed", "racecard_corrupt") and stages.get(
+                (d, c, stage)
+            ) in ("ok", "skipped_manual"):
+                why = f"{stage} 已恢復"
+            elif code == "tick_max_fails" and fails is not None and not fails.get((d, c)):
+                why = "自動重試已恢復"
+            elif code == "backlog_expiring" and (d, c) not in expiring:
+                why = "遺留評述已補齊或已結束重試"
+            elif d and age(d) > STALE_INCIDENT_DAYS:
+                why = f"賽日已過 {STALE_INCIDENT_DAYS} 日"
+            if why:
+                self.resolve(
+                    str(r["report_id"]),
+                    action_taken="" if code.startswith("manual_") else f"自動關閉：{why}",
+                    triggered_by="system",
+                )
+                n += 1
+        return {"ok": True, "n_resolved": n}
 
     def record_manual_action(
         self,

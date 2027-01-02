@@ -383,6 +383,20 @@ python meeting_tick.py --mode all --json
 - 排程鎖：同一時間只跑一輪 tick（主機 `flock` ＋ Postgres advisory lock）。
 - 遺留清單重拉賽果：賽後 1 日內每 2 小時、其後每 12 小時一次（`MEETING_TICK_BACKLOG_RECONCILE_RECENT_SEC`／`MEETING_TICK_BACKLOG_RECONCILE_SEC`）；庫內賽果有變或手動入列會立即重拉。
 
+### 8.6 自動清理與備份
+
+`--wide-sweep` 排程每天跑一次 `retention.py`（`python retention.py` 可預覽；`RETENTION_ENABLED=false` 關閉）。供評測的分析數據一律保留（賽果、預測、命中率、賠率快照、推介與文案、警示紀錄）。
+
+| 資料 | 保留 | 設定 |
+|---|---|---|
+| 廣告海報與戰績圖（只刪圖片） | 30 天（至少留最近 4 個賽日） | `RETENTION_AD_DAYS` |
+| 背景工作與 tick 狀態紀錄 | 90 天 | `RETENTION_RECORD_DAYS` |
+| `logs/*.log` | 14 天 | `RETENTION_LOG_DAYS` |
+
+告警在階段恢復後自動關閉；人工操作紀錄 7 天後歸檔；賽日過 30 天仍未解決的告警自動結案（`OPS_INCIDENT_STALE_DAYS`）。
+
+伺服器執行 `bash scripts/install-aliyun-maintenance.sh --apply`：每日 03:40 備份資料庫（留 7 份）、日誌輪替 14 天、系統日誌上限 500M、每週清 Docker 建置快取。異地備份在 `/etc/default/j18-backup` 設 `J18_BACKUP_REMOTE`（rclone）。還原：`docker exec -i j18-postgres pg_restore -U j18 -d j18db --clean --if-exists < 檔案.dump`。
+
 ---
 
 ## 9. 核對清單（每次改自動邏輯必跑）
